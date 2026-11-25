@@ -38,3 +38,8 @@ Follow these steps. Speak to the user in their language, in plain words.
 7. **Report** in a few sentences: what was installed, where the web UI is, and that they must start new
    agent sessions to get the memory tools. On failure, show the last lines of `~/.hindsight/logs/server.log`
    and what remains.
+
+
+## Claude Code notes (moved from CLAUDE.md)
+
+See [AGENTS.md](AGENTS.md).
