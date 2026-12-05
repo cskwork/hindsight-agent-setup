@@ -1,0 +1,16 @@
+{
+  "serverMode": "self-hosted",
+  "apiUrl": "http://127.0.0.1:8888",
+  "autoInject": "pages",
+  "injectTimeoutMs": 3000,
+  "injectQueryMaxChars": 300,
+  "pageSearchLimit": 2,
+  "toolGuideExtra": "If an injected Hindsight page is relevant to the task, open it by ID before searching again. Verify claims about current behavior against the repository.",
+  "optInOnly": true,
+  "optInPaths": [],
+  "dynamicBankId": true,
+  "bankIdTemplate": "coding-agent::{gitProject}",
+  "resolveWorktrees": true,
+  "surveyRefreshCommits": 0,
+  "reflectTimeoutMs": 30000
+}

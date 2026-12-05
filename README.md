@@ -43,6 +43,8 @@ irm https://raw.githubusercontent.com/cskwork/hindsight-agent-setup/main/bootstr
 
 Then start new agent sessions. Open the memory web UI at http://127.0.0.1:9999.
 
+For first-prompt page search and opt-in Git project memory, use the [portable settings](settings/README.md).
+
 ## What gets installed
 
 | Part | Setup |
