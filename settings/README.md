@@ -12,7 +12,7 @@ Use this profile after setting up the local server with the [installer](../READM
    npx -y @vectorize-io/hindsight-coding-agents install antigravity-cli
    ```
 
-If two unrelated repos have the same folder name, give them distinct bank IDs with `mapPathToBank` before opting them in. Each entry maps a repo path to a unique bank ID, for example `"~/projects/team-a/api": "team-a-api"`. Add entries only for repos you approve. The installer rewrites the coding-agent config. Save your merged file before reinstalling, then restore it using the endpoint from the new install.
+If two unrelated repos have the same folder name, give them distinct bank IDs with `mapPathToBank` before opting them in. Each entry maps a repo path to a unique bank ID, for example `"~/projects/team-a/api": "team-a-api"`. Add entries only for repos you approve. A re-install keeps these settings and only updates the server address. Setting `HINDSIGHT_BANK` switches back to one shared bank.
 
 Ask the agent about a past decision in the repo to verify retrieval. If the opening search already found a relevant Hindsight page, the shared guidance tells it to read that page by ID before searching again.
 
