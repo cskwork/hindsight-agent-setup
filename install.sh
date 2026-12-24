@@ -1,250 +1,430 @@
 #!/usr/bin/env bash
-# Hindsight shared memory for Claude Code, Codex, Hermes and Pi — no Docker.
-# Idempotent: safe to re-run. macOS (launchd) and Linux (systemd --user).
+# Hindsight shared memory for Claude Code, Codex, Hermes and Pi, without Docker.
+# Safe to re-run. macOS (launchd) and Linux (systemd --user).
 set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/common.sh
+. "$HERE/lib/common.sh"
+
+usage() {
+  cat <<'EOT'
+Usage: install.sh [--dry-run]
+
+  --dry-run   Check this computer and print what would change. Changes nothing.
+  --help      Show this text.
+
+Options are environment variables, for example: HINDSIGHT_AGENTS="codex pi" ./install.sh
+README.md has the full list.
+EOT
+}
+
+read_dry_run
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY_RUN=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *) usage >&2; fail "Unknown option: $1" ;;
+  esac
+  shift
+done
 
 MODEL="${HINDSIGHT_MODEL:-}"                    # empty = cheapest Codex model on your plan (luna > mini)
 REASONING="${HINDSIGHT_REASONING:-low}"         # low | medium | high | xhigh
 FALLBACK="${HINDSIGHT_FALLBACK_MODEL:-claude-haiku-4-5}"  # used via your Claude login while the Codex model is rate-limited; none = off
-BANK="${HINDSIGHT_BANK:-agents}"                # one bank shared by every agent
+BANK="${HINDSIGHT_BANK:-}"                      # empty = keep the bank already configured, else "agents"
 PORT="${HINDSIGHT_PORT:-8888}"
 UI_PORT="${HINDSIGHT_UI_PORT:-9999}"
 UI="${HINDSIGHT_UI:-1}"                          # 1 = also run the web UI at login
 AGENTS="${HINDSIGHT_AGENTS:-claude-code codex hermes pi}"
 PI_PACKAGE="${HINDSIGHT_PI_PACKAGE:-git:github.com/cskwork/pi-hindsight-memory}"  # loads Hindsight's official Pi adapter
 
-HOME_DIR="$HOME/.hindsight"
 CODEX_HOME_DIR="$HOME_DIR/codex-home"            # separate ChatGPT login so token refreshes never log out your own Codex
 API_URL="http://127.0.0.1:$PORT"
-LABEL="io.vectorize.hindsight"
+OS="$(uname -s)"
 
-say()  { printf '\n==> %s\n' "$*"; }
-fail() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
-has()  { command -v "$1" >/dev/null 2>&1; }
-backup() { [ -e "$1" ] && cp "$1" "$1.bak-hindsight-$(date +%Y%m%d%H%M%S)" || true; }
+settings() { node "$HERE/lib/settings-cli.mjs" "$@"; }
 
-# 1. Prerequisites -----------------------------------------------------------
-say "Checking prerequisites"
-has uv    || fail "uv is required: curl -LsSf https://astral.sh/uv/install.sh | sh"
-has node  || fail "node (>=18) is required for the Claude Code / Codex integration"
-has npx   || fail "npx is required"
-has codex || fail "codex CLI is required for the ChatGPT login: npm i -g @openai/codex"
-has curl  || fail "curl is required"
+# 1. Look at the computer. Nothing here changes anything ----------------------
+PROBLEMS=()
+problem() { PROBLEMS+=("$1"); }
+is_port() { [[ "$1" =~ ^[1-9][0-9]{0,4}$ ]] && [ "$1" -le 65535 ]; }
+wants()   { case " $AGENTS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
-# 2. Server install ----------------------------------------------------------
-say "Installing hindsight-api (uv tool)"
-uv tool install --upgrade hindsight-api >/dev/null
-SERVER_BIN="$(uv tool dir --bin)/hindsight-api"
-[ -x "$SERVER_BIN" ] || fail "hindsight-api not found at $SERVER_BIN"
+check_options() {
+  local agent
+  is_port "$PORT"    || problem "HINDSIGHT_PORT must be a port number, not '$PORT'"
+  is_port "$UI_PORT" || problem "HINDSIGHT_UI_PORT must be a port number, not '$UI_PORT'"
+  [ "$PORT" != "$UI_PORT" ] || problem "HINDSIGHT_PORT and HINDSIGHT_UI_PORT must differ"
+  case "$UI" in 0|1) ;; *) problem "HINDSIGHT_UI must be 0 or 1, not '$UI'" ;; esac
+  case "$REASONING" in
+    low|medium|high|xhigh) ;;
+    *) problem "HINDSIGHT_REASONING must be low, medium, high or xhigh, not '$REASONING'" ;;
+  esac
+  for agent in $AGENTS; do
+    case "$agent" in
+      claude-code|codex|hermes|pi) ;;
+      *) problem "HINDSIGHT_AGENTS does not know '$agent'. Use claude-code, codex, hermes or pi" ;;
+    esac
+  done
+}
 
-mkdir -p "$HOME_DIR/logs" "$CODEX_HOME_DIR"
-chmod 700 "$CODEX_HOME_DIR"
+check_tools() {
+  case "$OS" in
+    Darwin) ;;
+    Linux) has systemctl || problem "systemd is required on Linux (systemctl was not found)" ;;
+    *) problem "Unsupported OS: $OS (Windows: use install.ps1)" ;;
+  esac
+  has curl  || problem "curl is missing. Install it with your package manager"
+  has uv    || problem "uv is missing. Install it: curl -LsSf https://astral.sh/uv/install.sh | sh"
+  has codex || problem "The codex CLI is missing. Install it: npm i -g @openai/codex"
+  if ! has node; then
+    problem "Node.js 18 or newer is missing. Install it: https://nodejs.org"
+    return 0
+  fi
+  node -e 'process.exit(parseInt(process.versions.node) >= 18 ? 0 : 1)' \
+    || problem "Node.js 18 or newer is required, found $(node --version)"
+  has npx || problem "npx is missing. It normally comes with Node.js"
+}
 
-# 3. Dedicated ChatGPT login for the server ----------------------------------
-if ! CODEX_HOME="$CODEX_HOME_DIR" codex login status >/dev/null 2>&1; then
+find_agents() {
+  local venv
+  CODING=(); PI=0; HERMES_PYTHON=""; SKIPPED=""; USE_FALLBACK=0
+  if wants claude-code; then
+    if has claude; then CODING+=(claude-code); else SKIPPED="$SKIPPED claude-code"; fi
+  fi
+  if wants codex; then CODING+=(codex); fi
+  if wants pi; then
+    if has pi; then PI=1; else SKIPPED="$SKIPPED pi"; fi
+  fi
+  if wants hermes; then
+    for venv in venv .venv; do
+      if has hermes && [ -x "$HOME/.hermes/hermes-agent/$venv/bin/python" ]; then
+        HERMES_PYTHON="$HOME/.hermes/hermes-agent/$venv/bin/python"
+        break
+      fi
+    done
+    [ -n "$HERMES_PYTHON" ] || SKIPPED="$SKIPPED hermes"
+  fi
+  if [ "$FALLBACK" != none ] && has claude; then USE_FALLBACK=1; fi
+}
+
+check_settings_files() {
+  local broken file files=()
+  has node || return 0
+  if wants claude-code; then files+=("$HOME/.claude/settings.json" "$HOME/.claude.json"); fi
+  if wants codex; then files+=("$HOME/.codex/hooks.json"); fi
+  if wants pi; then files+=("$HOME/.pi/agent/settings.json"); fi
+  if wants claude-code || wants codex || wants pi; then files+=("$CODING_CONFIG"); fi
+  if wants hermes; then files+=("$HERMES_HINDSIGHT"); fi
+  broken="$(settings check ${files[@]+"${files[@]}"})" || true
+  while IFS= read -r file; do
+    [ -z "$file" ] || problem "$(tilde "$file") is not valid JSON. Fix it first, or its settings could be lost"
+  done <<< "$broken"
+}
+
+# check_port <port> <service label> <file> <text in the file when the port is already ours> <option>
+check_port() {
+  local code=0
+  if ! has curl || ! is_port "$1"; then return 0; fi
+  if [ -e "$(service_file "$2")" ] && grep -qF -- "$4" "$3" 2>/dev/null; then return 0; fi
+  http -o /dev/null --max-time 3 "http://127.0.0.1:$1/" || code=$?
+  [ "$code" = 7 ] || problem "Port $1 is already used by another program. Close it, or choose another port with $5"
+}
+
+inspect() {
+  check_options
+  check_tools
+  find_agents
+  check_settings_files
+  check_port "$PORT" "$LABEL" "$HOME_DIR/server.env" "HINDSIGHT_API_PORT=$PORT" HINDSIGHT_PORT
+  if [ "$UI" = 1 ]; then
+    check_port "$UI_PORT" "$LABEL-ui" "$HOME_DIR/run-ui.sh" "-p $UI_PORT " HINDSIGHT_UI_PORT
+  fi
+}
+
+pick_model() { settings pick-model "$CODEX_HOME_DIR/models_cache.json" "$HOME/.codex/models_cache.json"; }
+
+# 2. Say what will happen -----------------------------------------------------
+show_plan() {
+  show_server_plan
+  show_agent_plan
+  show_file_plan
+}
+
+show_server_plan() {
+  local model="$MODEL"
+  if [ -z "$model" ] && has node; then model="$(pick_model) (checked again after login)"; fi
+  say "What this install sets up"
+  note "Memory server   $API_URL, starts at login"
+  if [ "$UI" = 1 ]; then note "Web UI          http://127.0.0.1:$UI_PORT, starts at login"
+  else note "Web UI          off"; fi
+  note "Memory model    ${model:-picked after login}"
+  if [ "$USE_FALLBACK" = 1 ]; then note "Fallback model  $FALLBACK, only during Codex usage limits"; fi
+  if [ -f "$CODEX_HOME_DIR/auth.json" ]; then note "ChatGPT login   found"
+  else note "ChatGPT login   needed once, in the browser"; fi
+}
+
+show_agent_plan() {
+  local agent provider
+  say "Agents to connect"
+  for agent in ${CODING[@]+"${CODING[@]}"}; do
+    if [ "$agent" = codex ]; then note "Codex           hooks, MCP server, skills"
+    else note "Claude Code     hooks, MCP server, skills"; fi
+  done
+  if [ "$PI" = 1 ]; then note "Pi              package $PI_PACKAGE"; fi
+  if [ -n "$HERMES_PYTHON" ]; then
+    provider="$(hermes_provider)"
+    case "$provider" in
+      ""|hindsight) note "Hermes          memory provider: hindsight" ;;
+      *) note "Hermes          memory provider: $provider -> hindsight (uninstall undoes this)" ;;
+    esac
+  fi
+  if [ -n "$SKIPPED" ]; then note "Not found       ${SKIPPED# }"; fi
+  if has node && { [ ${#CODING[@]} -gt 0 ] || [ "$PI" = 1 ]; }; then
+    note "Memory bank     $(settings bank coding-agent "$CODING_CONFIG" "$API_URL" "$BANK" 2>/dev/null || echo unknown)"
+  fi
+}
+
+show_file_plan() {
+  local file found=0
+  say "Settings backed up before any change"
+  for file in "${AGENT_FILES[@]}"; do
+    if [ -e "$file" ]; then note "$(tilde "$file")"; found=1; fi
+  done
+  if [ "$found" = 0 ]; then note "None exist yet"; fi
+
+  say "Files written by this installer"
+  note "$(tilde "$HOME_DIR/server.env")"
+  note "$(tilde "$HOME_DIR/run-server.sh")"
+  note "$(tilde "$(service_file "$LABEL")")"
+  if [ "$UI" = 1 ]; then
+    note "$(tilde "$HOME_DIR/run-ui.sh")"
+    note "$(tilde "$(service_file "$LABEL-ui")")"
+  fi
+}
+
+report_problems() {
+  [ ${#PROBLEMS[@]} -gt 0 ] || return 0
+  printf '\nNothing was changed. Fix this first:\n' >&2
+  printf '   - %s\n' "${PROBLEMS[@]}" >&2
+  exit 1
+}
+
+# 3. Install ------------------------------------------------------------------
+explain_failure() {
+  local code=$?
+  [ "$code" -ne 0 ] || return 0
+  printf '\nThe install stopped before it finished. Fix the error and run it again, or undo it:\n' >&2
+  printf '   %s\n' "$(tilde "$HERE/uninstall.sh")" >&2
+  if [ -n "${BACKUP_STAMP:-}" ]; then
+    printf 'Settings from before this run:\n   %s %s\n' "$(tilde "$HERE/restore.sh")" "$BACKUP_STAMP" >&2
+  fi
+}
+
+install_server() {
+  say "Installing hindsight-api (uv tool)"
+  uv tool install --upgrade hindsight-api >/dev/null
+  SERVER_BIN="$(uv tool dir --bin)/hindsight-api"
+  [ -x "$SERVER_BIN" ] || fail "hindsight-api not found at $SERVER_BIN"
+}
+
+login_server() {
+  mkdir -p "$HOME_DIR/logs" "$CODEX_HOME_DIR"
+  chmod 700 "$CODEX_HOME_DIR"
+  if CODEX_HOME="$CODEX_HOME_DIR" codex login status >/dev/null 2>&1; then return 0; fi
   say "The memory server needs its own ChatGPT login (one time)"
   if ( : </dev/tty ) 2>/dev/null; then          # works under `curl | bash` too
     CODEX_HOME="$CODEX_HOME_DIR" codex login </dev/tty
   else
-    fail "No terminal. Run this yourself, then re-run install.sh:  CODEX_HOME=$CODEX_HOME_DIR codex login"
+    fail "No terminal. Run this yourself, then run the install again:  CODEX_HOME=\"$CODEX_HOME_DIR\" codex login"
   fi
-fi
+}
 
-if [ -z "$MODEL" ]; then
-  # Codex keeps the plan's model list in models_cache.json; prefer the newest *luna*, then *mini*.
-  MODEL="$(node -e '
-    const fs = require("fs");
-    let slugs = [];
-    for (const f of process.argv.slice(1)) {
-      try { slugs = JSON.parse(fs.readFileSync(f, "utf8")).models.map(m => m.slug); if (slugs.length) break; } catch {}
-    }
-    const ver = s => parseFloat((s.match(/gpt-(\d+(?:\.\d+)?)/) || [0, 0])[1]);
-    const pick = re => slugs.filter(s => re.test(s)).sort((a, b) => ver(b) - ver(a))[0];
-    console.log(pick(/luna/) || pick(/mini/) || "gpt-5.4-mini");
-  ' "$CODEX_HOME_DIR/models_cache.json" "$HOME/.codex/models_cache.json")"
-  echo "   memory model: $MODEL (override with HINDSIGHT_MODEL)"
-fi
+# env_line <name> <value>: a line bash can source whatever the value holds.
+env_line() { printf "%s='%s'\n" "$1" "$(printf '%s' "$2" | sed "s/'/'\\\\''/g")"; }
 
-# 4. Server config + launcher ------------------------------------------------
-say "Writing server config ($MODEL, reasoning=$REASONING)"
-cat > "$HOME_DIR/server.env" <<EOF
-HINDSIGHT_API_HOST=127.0.0.1
-HINDSIGHT_API_PORT=$PORT
-HINDSIGHT_API_LLM_PROVIDER=openai-codex
-HINDSIGHT_API_LLM_MODEL=$MODEL
-HINDSIGHT_API_LLM_REASONING_EFFORT=$REASONING
-CODEX_HOME=$CODEX_HOME_DIR
-EOF
+write_server_config() {
+  say "Writing server config ($MODEL, reasoning=$REASONING)"
+  {
+    echo "HINDSIGHT_API_HOST=127.0.0.1"
+    echo "HINDSIGHT_API_PORT=$PORT"
+    echo "HINDSIGHT_API_LLM_PROVIDER=openai-codex"
+    env_line HINDSIGHT_API_LLM_MODEL "$MODEL"
+    echo "HINDSIGHT_API_LLM_REASONING_EFFORT=$REASONING"
+    env_line CODEX_HOME "$CODEX_HOME_DIR"
+    # Every call tries the Codex model first, so memory returns to it as soon as its quota resets.
+    # MAX_THINKING_TOKENS=0 turns off extended thinking in the claude CLI the fallback spawns.
+    if [ "$USE_FALLBACK" = 1 ]; then
+      env_line HINDSIGHT_API_LLM_STRATEGY '{"mode":"failover"}'
+      echo "HINDSIGHT_API_LLM_1_PROVIDER=claude-code"
+      env_line HINDSIGHT_API_LLM_1_MODEL "$FALLBACK"
+      echo "MAX_THINKING_TOKENS=0"
+    fi
+  } > "$HOME_DIR/server.env"
 
-# Failover: every call tries the Codex model first, so the fallback only runs while it is
-# rate-limited and memory goes back to the Codex model as soon as its quota resets.
-# MAX_THINKING_TOKENS=0 turns off extended thinking in the claude CLI the fallback spawns.
-if [ "$FALLBACK" != none ] && has claude; then
-  cat >> "$HOME_DIR/server.env" <<EOF
-HINDSIGHT_API_LLM_STRATEGY='{"mode":"failover"}'
-HINDSIGHT_API_LLM_1_PROVIDER=claude-code
-HINDSIGHT_API_LLM_1_MODEL=$FALLBACK
-MAX_THINKING_TOKENS=0
-EOF
-  echo "   fallback model: $FALLBACK (Claude login, only while $MODEL is rate-limited)"
-fi
-
-cat > "$HOME_DIR/run-server.sh" <<EOF
+  cat > "$HOME_DIR/run-server.sh" <<EOF
 #!/usr/bin/env bash
 set -a; . "$HOME_DIR/server.env"; set +a
 exec "$SERVER_BIN"
 EOF
-chmod +x "$HOME_DIR/run-server.sh"
+  chmod +x "$HOME_DIR/run-server.sh"
+}
 
-if [ "$UI" = 1 ]; then
+install_ui() {
+  local log="$HOME_DIR/logs/install-ui.log" bin
   say "Installing web UI (@vectorize-io/hindsight-control-plane)"
-  npm install -g @vectorize-io/hindsight-control-plane >/dev/null 2>&1 || fail "npm install -g @vectorize-io/hindsight-control-plane failed"
-  UI_BIN="$(npm prefix -g)/bin/hindsight-control-plane"
-  [ -x "$UI_BIN" ] || fail "hindsight-control-plane not found at $UI_BIN"
+  if ! npm install -g @vectorize-io/hindsight-control-plane >"$log" 2>&1; then
+    tail -n 5 "$log" >&2
+    fail "The web UI could not be installed. Log: $(tilde "$log"). To install without it, set HINDSIGHT_UI=0"
+  fi
+  bin="$(npm prefix -g)/bin/hindsight-control-plane"
+  [ -x "$bin" ] || fail "hindsight-control-plane not found at $bin"
   cat > "$HOME_DIR/run-ui.sh" <<EOF
 #!/usr/bin/env bash
 export PATH="$(dirname "$(command -v node)"):\$PATH"
-exec "$UI_BIN" -H 127.0.0.1 -p $UI_PORT -a $API_URL
+exec "$bin" -H 127.0.0.1 -p $UI_PORT -a $API_URL
 EOF
   chmod +x "$HOME_DIR/run-ui.sh"
-fi
+}
 
-# 5. Auto-start services -----------------------------------------------------
-# register <label> <script> <log>
-register() {
-  case "$(uname -s)" in
-    Darwin)
-      local plist="$HOME/Library/LaunchAgents/$1.plist"
-      cat > "$plist" <<EOF
+xml() { printf '%s' "$1" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g'; }
+
+# start_service <label> <script> <log>
+start_service() {
+  local file name
+  file="$(service_file "$1")"
+  mkdir -p "$(dirname "$file")"
+  if [ "$OS" = Darwin ]; then
+    stop_service "$1" || fail "The running service $1 did not stop. Try again in a minute"
+    cat > "$file" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>$1</string>
-  <key>ProgramArguments</key><array><string>$2</string></array>
+  <key>ProgramArguments</key><array><string>$(xml "$2")</string></array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>$3</string>
-  <key>StandardErrorPath</key><string>$3</string>
+  <key>StandardOutPath</key><string>$(xml "$3")</string>
+  <key>StandardErrorPath</key><string>$(xml "$3")</string>
 </dict></plist>
 EOF
-      launchctl bootout "gui/$(id -u)/$1" 2>/dev/null || true
-      # bootout is asynchronous; bootstrapping before it finishes fails with an I/O error
-      for _ in $(seq 1 20); do
-        launchctl print "gui/$(id -u)/$1" >/dev/null 2>&1 || break
-        sleep 0.5
-      done
-      launchctl bootstrap "gui/$(id -u)" "$plist" || fail "launchctl bootstrap failed for $1"
-      ;;
-    Linux)
-      local unit_dir="$HOME/.config/systemd/user" name="${1##*.}.service"
-      mkdir -p "$unit_dir"
-      cat > "$unit_dir/$name" <<EOF
+    launchctl bootstrap "gui/$(id -u)" "$file" || fail "launchctl bootstrap failed for $1"
+  else
+    name="$(basename "$file")"
+    cat > "$file" <<EOF
 [Unit]
 Description=$1
 [Service]
-ExecStart=$2
+ExecStart="$2"
 Restart=always
 StandardOutput=append:$3
 StandardError=append:$3
 [Install]
 WantedBy=default.target
 EOF
-      systemctl --user daemon-reload
-      systemctl --user enable "$name" >/dev/null
-      systemctl --user restart "$name"
-      ;;
-    *) fail "Unsupported OS: $(uname -s) (Windows: use install.ps1)" ;;
-  esac
+    systemctl --user daemon-reload
+    systemctl --user enable "$name" >/dev/null
+    systemctl --user restart "$name"
+  fi
 }
 
-say "Registering auto-start services"
-register "$LABEL" "$HOME_DIR/run-server.sh" "$HOME_DIR/logs/server.log"
-[ "$UI" = 1 ] && register "$LABEL-ui" "$HOME_DIR/run-ui.sh" "$HOME_DIR/logs/ui.log"
+start_services() {
+  say "Registering auto-start services"
+  start_service "$LABEL" "$HOME_DIR/run-server.sh" "$HOME_DIR/logs/server.log"
+  if [ "$UI" = 1 ]; then
+    start_service "$LABEL-ui" "$HOME_DIR/run-ui.sh" "$HOME_DIR/logs/ui.log"
+  else
+    stop_service "$LABEL-ui" || note "The web UI from an earlier install could not be stopped"
+  fi
+}
 
-say "Waiting for the server (first start downloads local embedding models)"
-for _ in $(seq 1 180); do
-  curl -sf "$API_URL/health" >/dev/null 2>&1 && break
-  sleep 2
-done
-curl -sf "$API_URL/health" >/dev/null || fail "Server did not become healthy (an unavailable model $MODEL also stops it). Log: $HOME_DIR/logs/server.log"
+wait_for_server() {
+  say "Waiting for the server (first start downloads local embedding models)"
+  for _ in $(seq 1 180); do
+    if http -f "$API_URL/health" >/dev/null; then return 0; fi
+    sleep 2
+  done
+  fail "The server did not start. An unavailable model ($MODEL) also stops it. Log: $(tilde "$HOME_DIR/logs/server.log")"
+}
 
-# 6. Agent integrations ------------------------------------------------------
-CODING=""
-for a in $AGENTS; do
-  case "$a" in
-    claude-code) has claude && CODING="$CODING claude-code" ;;
-    codex)       CODING="$CODING codex" ;;
-  esac
-done
-
-if [ -n "$CODING" ]; then
-  say "Connecting:$CODING"
-  backup "$HOME/.claude/settings.json"; backup "$HOME/.codex/config.toml"; backup "$HOME/.codex/hooks.json"
-  # shellcheck disable=SC2086
-  npx -y @vectorize-io/hindsight-coding-agents install $CODING --server self-hosted --api-url "$API_URL"
-fi
+connect_agents() {
+  if [ ${#CODING[@]} -gt 0 ]; then
+    say "Connecting: ${CODING[*]}"
+    npx -y @vectorize-io/hindsight-coding-agents install "${CODING[@]}" --server self-hosted --api-url "$API_URL"
+  fi
+  if [ "$PI" = 1 ]; then connect_pi; fi
+  if [ ${#CODING[@]} -gt 0 ] || [ "$PI" = 1 ]; then
+    USED_BANK="$(settings merge coding-agent "$CODING_CONFIG" "$API_URL" "$BANK")"
+  fi
+  if [ -n "$HERMES_PYTHON" ]; then connect_hermes; fi
+  if [ -n "$SKIPPED" ]; then note "Not found, skipped: ${SKIPPED# }"; fi
+}
 
 # Pi loads the adapter through a Pi package rather than an absolute path in its
 # settings.json, so a settings file kept in git stays portable across machines.
-PI=0
-case " $AGENTS " in *" pi "*) has pi && PI=1 ;; esac
-if [ "$PI" = 1 ]; then
+connect_pi() {
   say "Connecting: pi"
   # Stage the runtime (dist/pi.js) when no Claude Code / Codex install above did.
   [ -f "$HOME_DIR/coding-agents/dist/pi.js" ] || npx -y @vectorize-io/hindsight-coding-agents update
   pi install "$PI_PACKAGE" </dev/null >/dev/null || fail "pi install $PI_PACKAGE failed"
-  echo "   $PI_PACKAGE installed"
+  note "$PI_PACKAGE installed"
+}
+
+connect_hermes() {
+  local previous bank
+  say "Connecting: hermes"
+  uv pip install --quiet --python "$HERMES_PYTHON" "hindsight-client>=0.6.1"
+  previous="$(hermes_provider)"
+  if [ "$previous" != hindsight ]; then printf '%s\n' "$previous" > "$PREVIOUS_HERMES"; fi
+  bank="$(settings merge hermes "$HERMES_HINDSIGHT" "$API_URL" "$BANK")"
+  USED_BANK="${USED_BANK:-$bank}"
+  hermes config set memory.provider hindsight >/dev/null
+}
+
+# Stores one sentence and asks for it back. The model decides what is worth remembering: a realistic
+# preference is extracted reliably, an obviously synthetic sentence is sometimes skipped, so retry.
+smoke_test() {
+  local bank url recalled=0
+  bank="install-check-$(date +%s)"
+  url="$API_URL/v1/default/banks/$bank"
+  say "Smoke test: retain + recall through $MODEL"
+  for _ in 1 2 3; do
+    http -f -X POST "$url/memories" -H 'Content-Type: application/json' \
+      -d '{"items":[{"content":"Dana, the backend lead, said she always prefers PostgreSQL over MySQL for new services."}],"async":false}' >/dev/null \
+      || fail "Saving a memory failed: the login or the model $MODEL is not usable. Try another with HINDSIGHT_MODEL=<model>. Log: $(tilde "$HOME_DIR/logs/server.log")"
+    if http -f -X POST "$url/memories/recall" -H 'Content-Type: application/json' \
+         -d '{"query":"Which database does Dana prefer?","types":null}' | grep -i postgres >/dev/null; then
+      recalled=1
+      break
+    fi
+  done
+  http -f -X DELETE "$url" >/dev/null || true
+  [ "$recalled" = 1 ] || fail "The stored fact did not come back. Log: $(tilde "$HOME_DIR/logs/server.log")"
+}
+
+inspect
+show_plan
+report_problems
+if [ "$DRY_RUN" = 1 ]; then
+  say "Dry run finished. Nothing was changed."
+  exit 0
 fi
 
-if [ -n "$CODING" ] || [ "$PI" = 1 ]; then
-  cat > "$HOME_DIR/coding-agent.json" <<EOF
-{
-  "serverMode": "self-hosted",
-  "apiUrl": "$API_URL",
-  "bankId": "$BANK"
-}
-EOF
-fi
+trap explain_failure EXIT
+say "Backing up settings"
+backup_all "before install"
+install_server
+login_server
+if [ -z "$MODEL" ]; then MODEL="$(pick_model)"; fi
+write_server_config
+if [ "$UI" = 1 ]; then install_ui; fi
+start_services
+wait_for_server
+USED_BANK=""
+connect_agents
+smoke_test
 
-case " $AGENTS " in *" hermes "*)
-  if has hermes && [ -x "$HOME/.hermes/hermes-agent/.venv/bin/python" ]; then
-    say "Connecting: hermes"
-    uv pip install --quiet --python "$HOME/.hermes/hermes-agent/.venv/bin/python" "hindsight-client>=0.6.1"
-    mkdir -p "$HOME/.hermes/hindsight"
-    backup "$HOME/.hermes/hindsight/config.json"; backup "$HOME/.hermes/config.yaml"
-    cat > "$HOME/.hermes/hindsight/config.json" <<EOF
-{
-  "mode": "local_external",
-  "api_url": "$API_URL",
-  "bank_id": "$BANK"
-}
-EOF
-    hermes config set memory.provider hindsight >/dev/null
-  else
-    echo "   hermes not found — skipped"
-  fi
-;; esac
-
-# 7. Smoke test --------------------------------------------------------------
-CHECK_BANK="install-check-$(date +%s)"
-say "Smoke test: retain + recall through $MODEL"
-# The LLM decides what is worth remembering; a realistic preference is extracted reliably,
-# an obviously synthetic sentence is sometimes skipped. Retry the retain before failing.
-recalled=0
-for _ in 1 2 3; do
-  curl -sf -X POST "$API_URL/v1/default/banks/$CHECK_BANK/memories" \
-    -H 'Content-Type: application/json' \
-    -d '{"items":[{"content":"Dana, the backend lead, said she always prefers PostgreSQL over MySQL for new services."}],"async":false}' >/dev/null \
-    || fail "Retain failed — login or model $MODEL not usable. Try another: HINDSIGHT_MODEL=<model> ./install.sh. Log: $HOME_DIR/logs/server.log"
-  if curl -sf -X POST "$API_URL/v1/default/banks/$CHECK_BANK/memories/recall" \
-       -H 'Content-Type: application/json' -d '{"query":"Which database does Dana prefer?","types":null}' | grep -qi postgres; then
-    recalled=1; break
-  fi
-done
-[ "$recalled" = 1 ] || fail "Recall did not return the stored fact. See $HOME_DIR/logs/server.log"
-curl -sf -X DELETE "$API_URL/v1/default/banks/$CHECK_BANK" >/dev/null || true
-
-say "Done. Server: $API_URL  bank: $BANK  model: $MODEL ($REASONING)"
-grep -q LLM_1_MODEL "$HOME_DIR/server.env" && echo "   Fallback: $FALLBACK while $MODEL is rate-limited"
-[ "$UI" = 1 ] && echo "   Web UI: http://127.0.0.1:$UI_PORT"
-echo "   Start a NEW Claude Code / Codex / Pi session (and restart the Hermes gateway if it runs as a service)."
+say "Done. Server: $API_URL  bank: ${USED_BANK:-agents}  model: $MODEL ($REASONING)"
+if [ "$USE_FALLBACK" = 1 ]; then note "Fallback: $FALLBACK while $MODEL is rate-limited"; fi
+if [ "$UI" = 1 ]; then note "Web UI: http://127.0.0.1:$UI_PORT"; fi
+note "Start a NEW Claude Code / Codex / Pi session (and restart the Hermes gateway if it runs as a service)."

@@ -30,14 +30,22 @@ Requirements: [`uv`](https://docs.astral.sh/uv/), Node.js 18+, [Codex CLI](https
 **macOS / Linux**
 
 ```bash
-CODEX_HOME=~/.hindsight/codex-home codex login      # one time: separate login for the memory server
+# 1. One time: a separate ChatGPT login for the memory server
+mkdir -p ~/.hindsight/codex-home && CODEX_HOME=~/.hindsight/codex-home codex login
+# 2. See what would change on this computer. Installs nothing
+curl -fsSL https://raw.githubusercontent.com/cskwork/hindsight-agent-setup/main/bootstrap.sh | bash -s -- --dry-run
+# 3. Install
 curl -fsSL https://raw.githubusercontent.com/cskwork/hindsight-agent-setup/main/bootstrap.sh | bash
 ```
 
 **Windows (PowerShell, x64, beta)**
 
 ```powershell
-$env:CODEX_HOME="$HOME\.hindsight\codex-home"; codex login; Remove-Item Env:CODEX_HOME   # one time
+# 1. One time: a separate ChatGPT login for the memory server
+mkdir -Force "$HOME\.hindsight\codex-home" | Out-Null; $env:CODEX_HOME="$HOME\.hindsight\codex-home"; codex login; Remove-Item Env:CODEX_HOME
+# 2. See what would change on this computer. Installs nothing
+$env:HINDSIGHT_DRY_RUN='1'; irm https://raw.githubusercontent.com/cskwork/hindsight-agent-setup/main/bootstrap.ps1 | iex; Remove-Item Env:HINDSIGHT_DRY_RUN
+# 3. Install
 irm https://raw.githubusercontent.com/cskwork/hindsight-agent-setup/main/bootstrap.ps1 | iex
 ```
 
@@ -56,13 +64,28 @@ For first-prompt page search and opt-in Git project memory, use the [portable se
 | Fallback model | If Claude Code is installed: `claude-haiku-4-5` through your Claude login, with thinking off, used only while the Codex model hits its usage limit. Every call tries the Codex model first, so memory switches back by itself once the limit resets |
 | Login | A separate Codex login in `~/.hindsight/codex-home`, so the server's token refresh never logs you out of your own Codex |
 | Claude Code, Codex | Official [`@vectorize-io/hindsight-coding-agents`](https://www.npmjs.com/package/@vectorize-io/hindsight-coding-agents) hooks + MCP server |
-| Hermes | Built-in Hindsight memory provider (`local_external` mode); skipped if Hermes is not installed |
+| Hermes | Hindsight memory provider (`local_external` mode). Hermes uses one provider at a time: the previous one is remembered and comes back on uninstall. Skipped if Hermes is not installed |
 | Pi | [`pi-hindsight-memory`](https://github.com/cskwork/pi-hindsight-memory) Pi package, which loads the official adapter (`dist/pi.js`): recall before each turn, save after it, `hindsight_*` tools. Skipped if `pi` is not on PATH |
-| Memory bank | Every agent shares one bank, `agents` |
+| Memory bank | Every agent shares one bank, `agents`, unless you already configured another bank or one bank per project |
 
-Your conversations are sent to OpenAI (through your ChatGPT plan) to be turned into memories,
-and to Anthropic (through your Claude plan) while the fallback is in use.
-Everything else stays on your machine.
+## What is sent to a model provider
+
+The database stays on your machine, but making memories sends text to OpenAI (through your ChatGPT plan), and to
+Anthropic (through your Claude plan) while the fallback is in use:
+
+- your conversations with the agents, and the Git commit messages of the repositories you work in
+- the first line of every command, file path, search term and URL an agent uses, up to 100 characters each.
+  **A password or key inside a command is sent too.** `"retainActions": false` in `~/.hindsight/coding-agent.json`
+  leaves these lines out for Claude Code, Codex and Pi
+- notes an agent writes to its own memory files, and its summary of a repository's structure
+- stored memories, when the server combines them or answers a question from them
+
+By default every project is remembered; to choose projects, use `optInOnly` from the
+[portable settings](settings/README.md).
+
+Claude Code and Codex survey the structure of a Git repository on their own plan (Claude Code: at most 2 US dollars
+of usage each time), and repeat it after about every 20 commits. `"surveyRefreshCommits": 0` in the same file stops
+the repeats.
 
 ## Options
 
@@ -73,11 +96,18 @@ Set as environment variables before running the installer (`HINDSIGHT_MODEL=gpt-
 | `HINDSIGHT_MODEL` | auto | Any `slug` in `~/.codex/models_cache.json` |
 | `HINDSIGHT_FALLBACK_MODEL` | `claude-haiku-4-5` | Claude model used while the Codex model is rate-limited. `none` = no fallback |
 | `HINDSIGHT_REASONING` | `low` | `low`, `medium`, `high`, `xhigh`. `low` is the lowest the Codex models accept. Higher = better memory consolidation, more plan usage |
-| `HINDSIGHT_BANK` | `agents` | Shared memory bank name |
+| `HINDSIGHT_BANK` | `agents` | Shared memory bank name. Unset, a re-install keeps the bank you already use |
 | `HINDSIGHT_AGENTS` | `claude-code codex hermes pi` | Which agents to connect |
 | `HINDSIGHT_PI_PACKAGE` | `git:github.com/cskwork/pi-hindsight-memory` | Pi package source; `npm:pi-hindsight-memory` also works |
 | `HINDSIGHT_UI` | `1` | `0` = no web UI |
-| `HINDSIGHT_PORT` / `HINDSIGHT_UI_PORT` | `8888` / `9999` | |
+| `HINDSIGHT_PORT` / `HINDSIGHT_UI_PORT` | `8888` / `9999` | The install stops if another program uses the port |
+| `HINDSIGHT_DRY_RUN` | `0` | `1` = only print what would change, the same as `--dry-run` (`-DryRun` on Windows). Anything but `0` or `1` is refused |
+
+With the one-line command, options go in front of `bash`, not in front of `curl`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/cskwork/hindsight-agent-setup/main/bootstrap.sh | HINDSIGHT_PORT=8890 bash
+```
 
 The installer is idempotent (safe to re-run) and ends with a real store + recall test through the chosen model.
 
@@ -88,10 +118,41 @@ The installer is idempotent (safe to re-run) and ends with a real store + recall
 | Status | `curl http://127.0.0.1:8888/health` | `irm http://127.0.0.1:8888/health` |
 | Logs | `~/.hindsight/logs/server.log` | `~\.hindsight\logs\server.log` |
 | Restart | `launchctl kickstart -k gui/$(id -u)/io.vectorize.hindsight` | `Stop-ScheduledTask 'Hindsight Server'; Start-ScheduledTask 'Hindsight Server'` |
-| Memory stopped saving | Login expired: re-run the one-time login command above | same |
-| Uninstall (keeps data) | `~/.hindsight/setup/uninstall.sh` | `~\.hindsight\setup\uninstall.ps1` |
+| Memory stopped saving | Login expired: run login step 1 above again | same |
+| Preview the uninstall | `~/.hindsight/setup/uninstall.sh --dry-run` | `uninstall.ps1 -DryRun` |
+| Uninstall (keeps data) | `~/.hindsight/setup/uninstall.sh` | `uninstall.ps1` |
+| List settings backups | `~/.hindsight/setup/restore.sh` | `restore.ps1` |
+| Put one backup back | `~/.hindsight/setup/restore.sh <backup>` | `restore.ps1 <backup>` |
 
-Agent configs are backed up as `*.bak-hindsight-<timestamp>` before every change.
+On Windows the scripts are in `$HOME\.hindsight\setup`. Run them as
+`powershell -ExecutionPolicy Bypass -File "$HOME\.hindsight\setup\uninstall.ps1"`.
+
+## Safety
+
+- The install checks everything first: programs, options, ports and the settings files of the agents you chose. If something is wrong it
+  stops before the first change and lists every problem.
+- Existing settings files are copied to `<file>.bak-hindsight-<timestamp>` before each install, uninstall and restore.
+- A re-install merges into `~/.hindsight/coding-agent.json` and Hermes' `config.json`: your other settings stay.
+- Uninstall removes only Hindsight's entries. It names anything it could not remove and can be run again.
+- Restore replaces whole files, so it also undoes later edits of your own. Uninstall alone is usually enough.
+
+## Develop
+
+```bash
+node --test              # everything; no dependencies to install
+shellcheck -x *.sh lib/common.sh
+```
+
+The tests run the real scripts in a temporary home where every outside program is a stand-in, so they never touch
+your own settings or services. The Windows script tests need PowerShell: put `pwsh` on PATH or set `PWSH`.
+
+| Path | Holds |
+|------|-------|
+| `install.*`, `uninstall.*`, `restore.*` | The steps for macOS/Linux (`.sh`) and Windows (`.ps1`) |
+| `lib/common.*` | Paths, backups and services shared by those scripts |
+| `lib/settings.mjs` | Rules for both systems: model choice, merging settings. No file access |
+| `lib/settings-cli.mjs` | Reads and writes the settings files |
+| `docs/` | Landing page. `command.js` builds the install commands, `site.js` runs the page |
 
 ## License
 
