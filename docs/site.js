@@ -1,4 +1,4 @@
-import { AGENTS, buildCommands, findProblem } from "./command.js";
+import { AGENTS, DEFAULTS, buildCommands, findProblem } from "./command.js";
 
 const root = document.documentElement;
 const live = document.getElementById("live");
@@ -39,6 +39,7 @@ function selectTab(tab, { focus = false } = {}) {
   const byHand = tab.dataset.tab !== "agent";
   document.getElementById("options").hidden = !byHand;
   if (byHand) selectSystem(tab.dataset.tab);
+  store.set("tab", tab.id);
   if (focus) tab.focus();
 }
 tabs.forEach((tab, index) => {
@@ -55,8 +56,12 @@ tabs.forEach((tab, index) => {
     selectTab(tabs[target], { focus: true });
   });
 });
-document.querySelectorAll("[data-open-tab]").forEach((link) => link.addEventListener("click", () => {
-  selectTab(document.getElementById(link.dataset.openTab));
+// Links that open the commands for this computer, some with an option already chosen.
+document.querySelectorAll("[data-open-direct]").forEach((link) => link.addEventListener("click", () => {
+  selectTab(document.getElementById(isWindows ? "tab-win" : "tab-mac"));
+  if (!link.dataset.choose) return;
+  form.elements[link.dataset.choose].checked = true;
+  updateCommands();
 }));
 
 // System: shows the macOS/Linux or the Windows commands under "Undo".
@@ -69,8 +74,7 @@ systemButtons.forEach((button) => button.addEventListener("click", () => selectS
 
 const isWindows = /Windows/.test(navigator.userAgent);
 selectSystem(isWindows ? "win" : "mac");
-document.getElementById("tab-direct-link").dataset.openTab = isWindows ? "tab-win" : "tab-mac";
-selectTab(tabs[0]);
+selectTab(tabs.find((tab) => tab.id === store.get("tab")) ?? tabs[0]);
 
 // Options: rewrite the preview and install commands as they change.
 const form = document.getElementById("options");
@@ -83,8 +87,20 @@ function readOptions() {
     agents: AGENTS.filter((agent) => form.elements[agent].checked),
     webUi: form.elements.webUi.checked,
     claudeFallback: form.elements.claudeFallback.checked,
+    keepActionsOut: form.elements.keepActionsOut.checked,
     bank: form.elements.bank.value.trim(),
   };
+}
+/** Puts the choices of the last visit back. Anything unexpected in the storage is ignored. */
+function restoreOptions() {
+  let saved;
+  try { saved = JSON.parse(store.get("options")); } catch { return; }
+  if (!Array.isArray(saved?.agents)) return;
+  const options = { ...DEFAULTS, ...saved, bank: String(saved.bank ?? "") };
+  if (findProblem({ ...options, agents: AGENTS.filter((agent) => options.agents.includes(agent)) })) return;
+  for (const agent of AGENTS) form.elements[agent].checked = options.agents.includes(agent);
+  for (const name of ["webUi", "claudeFallback", "keepActionsOut"]) form.elements[name].checked = options[name] === true;
+  form.elements.bank.value = options.bank;
 }
 function updateCommands() {
   const options = readOptions();
@@ -96,7 +112,9 @@ function updateCommands() {
     step.classList.toggle("off", problem !== null);
     step.querySelector(".copy").disabled = problem !== null;
   });
+  document.querySelectorAll("[data-needs-ui]").forEach((text) => { text.hidden = !options.webUi; });
   if (problem) return;
+  store.set("options", JSON.stringify(options));
   for (const [system, boxes] of Object.entries(output)) {
     const commands = buildCommands(system, options);
     boxes.preview.textContent = commands.preview;
@@ -105,7 +123,21 @@ function updateCommands() {
 }
 form.addEventListener("input", updateCommands);
 form.addEventListener("submit", (event) => event.preventDefault());
-updateCommands(); // the browser may have restored earlier choices on reload
+restoreOptions();
+updateCommands();
+
+// Menu: marks the part of the page in view.
+const menu = new Map([...document.querySelectorAll(".links a")].map((link) => [link.hash.slice(1), link]));
+const parts = new IntersectionObserver((entries) => {
+  for (const { target, isIntersecting } of entries) {
+    const link = menu.get(target.id === "preview" ? "install" : target.id);
+    if (isIntersecting) menu.forEach((other) => { if (other === link) other.setAttribute("aria-current", "true"); else other.removeAttribute("aria-current"); });
+  }
+}, { rootMargin: "-25% 0px -70% 0px" });
+document.querySelectorAll("main > *").forEach((part) => parts.observe(part));
+
+// The example is long, so a phone starts with it folded.
+if (matchMedia("(max-width: 640px)").matches) document.getElementById("sample").open = false;
 
 // Copy buttons.
 async function copyText(text) {

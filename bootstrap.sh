@@ -26,7 +26,7 @@ main() {
   mkdir -p "$DEST"
   curl -fsSL "https://github.com/$repo/archive/refs/heads/main.tar.gz" | tar xz -C "$DEST" --strip-components 1
   chmod +x "$DEST"/*.sh
-  "$DEST/install.sh" "$@"
+  HINDSIGHT_BOOTSTRAP=1 "$DEST/install.sh" "$@"
 }
 
 main "$@"

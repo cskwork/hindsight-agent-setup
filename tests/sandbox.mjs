@@ -17,19 +17,39 @@ const STAND_INS = {
   npm: `[ "$1" = prefix ] && dirname "$BIN"
 if [ "$1" = install ] && [ "\${NPM_FAILS:-0}" = 1 ]; then echo "npm error EACCES" >&2; exit 1; fi
 exit 0`,
+  // Writes the same files as @vectorize-io/hindsight-coding-agents 0.10.1, and shows whether the
+  // privacy settings were there before the hooks.
   npx: `[ "\${NPX_FAILS:-0}" = 1 ] && exit 1
+skills() { for name in hindsight-coding-agent hindsight-coding-agent-setup; do mkdir -p "$1/$name"; touch "$1/$name/SKILL.md"; done; }
 if [ "$3" = install ]; then
-  mkdir -p "$HOME/.hindsight/coding-agents/dist" "$HOME/.claude"
+  echo "settings before hooks: $(tr -d ' \\n' < "$HOME/.hindsight/coding-agent.json")" >> "$ROOT/calls.log"
+  mkdir -p "$HOME/.hindsight/coding-agents/dist"
   touch "$HOME/.hindsight/coding-agents/dist/pi.js"
-  echo '{"hooks":{"hindsight":true}}' > "$HOME/.claude/settings.json"
+  if [[ "$*" = *claude-code* ]]; then
+    skills "$HOME/.claude/skills"
+    echo '{"hooks":{"hindsight":true}}' > "$HOME/.claude/settings.json"
+    echo '{"mcpServers":{"hindsight":{}}}' > "$HOME/.claude.json"
+  fi
+  if [[ "$*" = *" codex "* ]]; then
+    skills "$HOME/.agents/skills"
+    mkdir -p "$HOME/.codex"
+    echo '{"hooks":{"hindsight":true}}' > "$HOME/.codex/hooks.json"
+    echo '[features]' > "$HOME/.codex/config.toml"
+  fi
 fi
 exit 0`,
   codex: `exit 0`,
   claude: `exit 0`,
   hermes: `if [ "$1 $2 $3" = "config set memory.provider" ]; then printf 'memory:\\n  provider: %s\\n' "$4" > "$HOME/.hermes/config.yaml"; fi
 if [ "$1 $2" = "memory off" ]; then printf 'memory:\\n  provider: ""\\n' > "$HOME/.hermes/config.yaml"; fi`,
+  // Like the real Pi, every command creates the settings folder.
   pi: `state="$ROOT/pi-packages"
-if [ "$1" = install ]; then echo "  $2" > "$state"; fi
+mkdir -p "$HOME/.pi/agent"
+if [ "$1" = install ]; then
+  echo "  $2" > "$state"
+  echo '{"packages":[]}' > "$HOME/.pi/agent/settings.json"
+  mkdir -p "$HOME/.pi/agent/git/\${2#git:}" && touch "$HOME/.pi/agent/git/\${2#git:}/package.json"
+fi
 if [ "$1" = remove ]; then : > "$state"; fi
 if [ "$1" = list ]; then echo "User packages:"; echo "  npm:pi-simplify"; cat "$state" 2>/dev/null; fi
 exit 0`,

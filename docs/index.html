@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>hindsight-agent-setup | 코딩 에이전트 공유 기억 설치 도구</title>
-<meta name="description" content="Claude Code, Codex, Hermes, Pi가 내 컴퓨터의 Hindsight 기억 하나를 함께 쓰게 하는 설치 도구. Docker와 API 키가 필요 없습니다. One shared long-term memory for your coding agents.">
+<meta name="description" content="Claude Code에 한 번 말한 내용을 Codex, Hermes, Pi도 기억하게 하는 설치 도구. Docker와 API 키가 필요 없습니다. One shared long-term memory for your coding agents.">
 <meta name="theme-color" content="#f5f1e8">
 <link rel="canonical" href="https://cskwork.github.io/hindsight-agent-setup/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -37,18 +37,18 @@
 <svg width="0" height="0" hidden><symbol id="icon-copy" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="9" height="9" rx="2"/><path d="M11 5V3.5A1.5 1.5 0 009.5 2h-6A1.5 1.5 0 002 3.5v6A1.5 1.5 0 003.5 11H5"/></symbol></svg>
 <a class="skip" href="#main"><span lang="ko">본문으로 건너뛰기</span><span lang="en">Skip to content</span></a>
 
-<header class="wrap">
-  <nav aria-label="Main">
+<header class="top">
+  <nav class="wrap" aria-label="Main">
     <a class="brand" href="./" aria-label="hindsight-agent-setup">
       <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="5" cy="5" r="3" fill="#1b1915"/><circle cx="5" cy="21" r="3" fill="#1b1915"/><circle cx="5" cy="13" r="3" fill="#1b1915"/><path d="M8 5 C14 5 14 13 18 13 M8 21 C14 21 14 13 18 13 M8 13 H18" stroke="#1b1915" stroke-width="1.5" fill="none"/><circle cx="20.5" cy="13" r="4.5" fill="#c2410c"/></svg>
       <span>hindsight <em>agent-setup</em></span>
     </a>
     <div class="links">
-      <a href="#data"><span lang="ko">데이터</span><span lang="en">Your data</span></a>
-      <a href="#changes"><span lang="ko">바뀌는 파일</span><span lang="en">What changes</span></a>
+      <a href="#data"><span lang="ko">데이터</span><span lang="en">Data</span></a>
+      <a href="#changes"><span lang="ko">바뀌는 파일</span><span lang="en">Files</span></a>
       <a href="#install"><span lang="ko">설치</span><span lang="en">Install</span></a>
-      <a href="#undo"><span lang="ko">제거</span><span lang="en">Undo</span></a>
-      <a href="#faq"><span lang="ko">질문</span><span lang="en">Questions</span></a>
+      <a href="#undo"><span lang="ko">제거</span><span lang="en">Uninstall</span></a>
+      <a href="#faq"><span lang="ko">질문</span><span lang="en">FAQ</span></a>
     </div>
     <div class="navr">
       <div class="lang" role="group" aria-label="Language">
@@ -62,13 +62,15 @@
 <main id="main">
 <div class="wrap hero">
   <div>
-    <h1 lang="ko">에이전트들이 같은 기억을 <span class="hl">함께 씁니다</span></h1>
-    <h1 lang="en">Your agents share <span class="hl">one memory</span></h1>
-    <p class="lead" lang="ko">Claude Code, Codex, Hermes, Pi를 내 컴퓨터의 Hindsight 기억 서버 하나에 연결합니다. Docker와 API 키 없이 쓰고 있는 ChatGPT 구독으로 동작합니다.</p>
-    <p class="lead" lang="en">Connects Claude Code, Codex, Hermes and Pi to one Hindsight memory server on your computer. It runs on your ChatGPT plan, without Docker or an API key.</p>
-    <p class="label"><span lang="ko">쓰고 있는 에이전트에 이 한 줄을 붙여 넣으세요</span><span lang="en">Paste this line into the agent you use</span></p>
+    <h1 lang="ko">AI 코딩 도구들이 기억을 <span class="hl">함께 씁니다</span></h1>
+    <h1 lang="en">Your AI coding tools share <span class="hl">one memory</span></h1>
+    <p class="lead" lang="ko">Claude Code에 한 번 말한 내용을 Codex도 기억합니다. 도구를 바꿀 때마다 같은 설명을 되풀이하지 않아도 됩니다.</p>
+    <p class="lead" lang="en">Tell Claude Code something once and Codex remembers it too. You no longer explain the same thing to every tool.</p>
+    <p class="who" lang="ko">코딩용 AI를 두 개 이상 쓰는 개발자를 위한 설치 도구입니다. 쓰고 있는 ChatGPT 구독으로 동작하고, 기억은 내 컴퓨터에 저장됩니다.</p>
+    <p class="who" lang="en">An installer for developers who use two or more AI coding tools. It runs on your ChatGPT plan and keeps the memories on your computer.</p>
+    <p class="label"><span lang="ko">쓰고 있는 AI 코딩 도구의 대화창에 이 한 줄을 붙여 넣으세요</span><span lang="en">Paste this line into the chat of the AI coding tool you use</span></p>
     <div class="cmd big"><code id="agentPrompt">Set up shared memory for my coding agents: https://github.com/<wbr>cskwork/<wbr>hindsight-agent-setup</code><button type="button" class="copy" data-copy="agentPrompt"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div>
-    <p class="note"><span lang="ko">바꾸기 전에 에이전트가 먼저 물어봅니다.</span><span lang="en">The agent asks before it changes anything.</span> <a href="#install" id="tab-direct-link" data-open-tab="tab-mac"><span lang="ko">명령어로 직접 설치하기</span><span lang="en">Install it yourself</span></a></p>
+    <p class="note"><span lang="ko">무엇이 바뀌는지 먼저 알려 주고, 허락을 받은 뒤에 설치합니다.</span><span lang="en">It tells you what will change and installs only after you agree.</span> <a href="#install" data-open-direct><span lang="ko">명령어로 직접 설치하기</span><span lang="en">Install it yourself</span></a></p>
   </div>
   <figure class="diagram">
     <svg viewBox="0 0 480 382" role="img" aria-label="Claude Code, Codex, Hermes, Pi → Hindsight">
@@ -95,24 +97,28 @@
 <section id="how">
   <div class="wrap split">
     <div class="side">
-      <h2><span lang="ko">저장하고 다시 찾는 과정</span><span lang="en">How a memory is saved and found</span></h2>
-      <p class="sub" lang="ko">설치가 끝날 때 실제로 실행되는 확인 절차입니다. 기억이 돌아오지 않으면 설치는 실패로 끝납니다.</p>
-      <p class="sub" lang="en">This is the check that runs at the end of every install. If the memory does not come back, the install reports a failure.</p>
+      <h2><span lang="ko">한 번 말하면 다음 도구도 기억합니다</span><span lang="en">Say it once and the next tool knows</span></h2>
+      <p class="sub" lang="ko">이해를 돕기 위해 만든 예입니다. 에이전트가 답을 마칠 때마다 대화가 자동으로 저장되므로, 따로 “기억해 줘”라고 말하지 않아도 됩니다.</p>
+      <p class="sub" lang="en">A made-up example. Each time an agent finishes a reply the conversation is saved, so you do not have to say “remember this”.</p>
     </div>
-    <ol class="trace">
+    <ol class="scene">
       <li>
-        <h3><span lang="ko">대화가 서버로 갑니다</span><span lang="en">A conversation reaches the server</span></h3>
-        <blockquote lang="en" class="always">Dana, the backend lead, said she always prefers PostgreSQL over MySQL for new services.</blockquote>
-        <p><span lang="ko">에이전트가 답을 마칠 때마다 대화가 자동으로 저장됩니다. 따로 “기억해 줘”라고 말할 필요가 없습니다.</span><span lang="en">Each time an agent finishes a reply, the conversation is saved. You do not have to say “remember this”.</span></p>
+        <h3><span lang="ko">월요일, Claude Code에서</span><span lang="en">Monday, in Claude Code</span></h3>
+        <blockquote class="me" lang="ko">금요일에는 배포하지 않기로 했어요. 목요일 오전까지 끝내 주세요.</blockquote>
+        <blockquote class="me" lang="en">We decided not to release on Fridays. Please finish by Thursday morning.</blockquote>
+      </li>
+      <li class="kept">
+        <h3><span lang="ko">내 컴퓨터에 남는 기억</span><span lang="en">What is kept on your computer</span></h3>
+        <blockquote lang="ko">금요일에는 배포하지 않는다. 배포는 목요일 오전까지 끝낸다.</blockquote>
+        <blockquote lang="en">No releases on Fridays. Releases are finished by Thursday morning.</blockquote>
+        <p><span lang="ko">ChatGPT 구독의 저렴한 Codex 모델이 대화에서 사실, 사람, 결정을 골라냅니다.</span><span lang="en">A low-cost Codex model on your ChatGPT plan picks out facts, people and decisions.</span></p>
       </li>
       <li>
-        <h3><span lang="ko">모델이 기억할 사실만 골라냅니다</span><span lang="en">A model picks out the facts</span></h3>
-        <p><span lang="ko">ChatGPT 구독의 저렴한 Codex 모델이 대화에서 사실, 사람, 결정을 추려 내 컴퓨터의 데이터베이스에 넣습니다.</span><span lang="en">A low-cost Codex model on your ChatGPT plan extracts facts, people and decisions, and the server stores them in a database on your computer.</span></p>
-      </li>
-      <li>
-        <h3><span lang="ko">다른 에이전트가 찾아냅니다</span><span lang="en">Another agent finds them</span></h3>
-        <blockquote lang="en" class="always">Which database does Dana prefer?</blockquote>
-        <p><span lang="ko">답에 PostgreSQL이 있어야 통과합니다. 확인에 쓴 기억은 바로 지웁니다.</span><span lang="en">The answer has to contain PostgreSQL. The test memory is deleted right away.</span></p>
+        <h3><span lang="ko">화요일, Codex에서</span><span lang="en">Tuesday, in Codex</span></h3>
+        <blockquote class="me" lang="ko">이 기능은 언제 배포하는 게 좋을까?</blockquote>
+        <blockquote class="me" lang="en">When should we release this feature?</blockquote>
+        <blockquote class="agent" lang="ko">금요일에는 배포하지 않기로 하셨으니, 목요일 오전까지 배포하는 일정을 권합니다.</blockquote>
+        <blockquote class="agent" lang="en">You decided against Friday releases, so I suggest shipping it by Thursday morning.</blockquote>
       </li>
     </ol>
   </div>
@@ -134,6 +140,7 @@
             <li><span lang="ko">서버 전용 ChatGPT 로그인</span><span lang="en">The server’s own ChatGPT login</span> <code>~/.hindsight/codex-home</code></li>
             <li><span lang="ko">설정, 로그, 설정 백업</span><span lang="en">Settings, logs and backups</span> <code>~/.hindsight</code></li>
           </ul>
+          <p class="more"><a href="#delete-data"><span lang="ko">기억까지 모두 지우는 방법</span><span lang="en">How to delete all of it</span></a></p>
         </div>
         <div class="out">
           <h3><span lang="ko">모델 회사로 전송됩니다</span><span lang="en">Is sent to a model provider</span></h3>
@@ -147,7 +154,9 @@
         </div>
       </div>
       <h3 class="after"><span lang="ko">명령어와 파일 경로는 보내지 않기</span><span lang="en">Keep commands and file paths out</span></h3>
-      <p class="body"><span lang="ko">설치한 뒤 <code>~/.hindsight/coding-agent.json</code>의 여는 중괄호 바로 뒤에 아래 한 줄을 넣으세요. 그러면 Claude Code, Codex, Pi가 저장하는 대화 기록에서 명령어, 파일 경로, 검색어, 웹 주소가 빠집니다. 대화에 직접 적은 비밀번호는 그대로 전송됩니다.</span><span lang="en">After the install, put this line right after the opening brace of <code>~/.hindsight/coding-agent.json</code>. Claude Code, Codex and Pi then leave commands, paths, search terms and web addresses out of the conversations they save. A password written in the conversation itself is still sent.</span></p>
+      <p class="body"><span lang="ko">설치할 때 끄면 첫 대화부터 적용됩니다. Claude Code, Codex, Pi가 저장하는 대화 기록에서 명령어, 파일 경로, 검색어, 웹 주소가 빠집니다. 대화에 직접 적은 비밀번호는 그대로 전송됩니다.</span><span lang="en">Turn it off in the install and it applies from the first conversation. Claude Code, Codex and Pi then leave commands, paths, search terms and web addresses out of the conversations they save. A password written in the conversation itself is still sent.</span></p>
+      <p><a class="button" href="#install" data-open-direct data-choose="keepActionsOut"><span lang="ko">이 설정으로 설치하기</span><span lang="en">Install with this setting</span></a></p>
+      <p class="body later"><span lang="ko">이미 설치했다면 <code>~/.hindsight/coding-agent.json</code>의 여는 중괄호 바로 뒤에 이 한 줄을 넣으세요.</span><span lang="en">Already installed? Put this line right after the opening brace of <code>~/.hindsight/coding-agent.json</code>.</span></p>
       <div class="cmd"><code id="noActions">"retainActions": false,</code><button type="button" class="copy" data-copy="noActions"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div>
       <h3 class="after"><span lang="ko">기억할 프로젝트 고르기</span><span lang="en">Choose which projects are remembered</span></h3>
       <p class="body"><span lang="ko">기본값에서는 모든 프로젝트의 기억이 <code>agents</code>라는 기억 저장소 하나에 모입니다. 회사 일처럼 분리해야 하는 작업이 있으면 <code>~/.hindsight/coding-agent.json</code>의 여는 중괄호 바로 뒤에 아래 두 줄을 넣으세요. 적어 둔 폴더에서만 Claude Code, Codex, Pi가 기억을 쓰고, 다시 설치해도 설정이 유지됩니다.</span><span lang="en">By default every project is remembered in one bank called <code>agents</code>. To keep some work out, put these two lines right after the opening brace of <code>~/.hindsight/coding-agent.json</code>. Claude Code, Codex and Pi then use memory only in the folders you list, and a re-install keeps the setting.</span></p>
@@ -183,7 +192,7 @@
         <tr>
           <th scope="row">Pi</th>
           <td data-label-ko="추가되는 것" data-label-en="What is added"><span lang="ko"><a href="https://github.com/cskwork/pi-hindsight-memory">pi-hindsight-memory</a> 패키지</span><span lang="en">The <a href="https://github.com/cskwork/pi-hindsight-memory">pi-hindsight-memory</a> package</span></td>
-          <td class="paths" data-label-ko="바뀌는 파일" data-label-en="Files that change"><code>~/.pi/agent/settings.json</code></td>
+          <td class="paths" data-label-ko="바뀌는 파일" data-label-en="Files that change"><code>~/.pi/agent/settings.json</code><code>~/.pi/agent/git/</code></td>
           <td data-label-ko="제거하면" data-label-en="After uninstall"><span lang="ko">패키지를 제거합니다</span><span lang="en">The package is removed</span></td>
         </tr>
         <tr>
@@ -191,6 +200,12 @@
           <td data-label-ko="추가되는 것" data-label-en="What is added"><span lang="ko">기억 제공자를 Hindsight로 바꿉니다. 한 번에 하나만 쓸 수 있습니다</span><span lang="en">The memory provider becomes Hindsight. Hermes uses one at a time</span></td>
           <td class="paths" data-label-ko="바뀌는 파일" data-label-en="Files that change"><code>~/.hermes/config.yaml</code><code>~/.hermes/hindsight/config.json</code></td>
           <td data-label-ko="제거하면" data-label-en="After uninstall"><span lang="ko">이전에 쓰던 제공자로 되돌립니다</span><span lang="en">The provider you had before comes back</span></td>
+        </tr>
+        <tr>
+          <th scope="row"><span lang="ko">기억 서버</span><span lang="en">Memory server</span></th>
+          <td data-label-ko="추가되는 것" data-label-en="What is added"><span lang="ko">데이터베이스, 서버 전용 ChatGPT 로그인, 설정, 로그</span><span lang="en">A database, the server’s own ChatGPT login, settings and logs</span></td>
+          <td class="paths" data-label-ko="바뀌는 파일" data-label-en="Files that change"><code>~/.pg0/</code><code>~/.hindsight/</code></td>
+          <td data-label-ko="제거하면" data-label-en="After uninstall"><span lang="ko">기억과 로그인은 남깁니다. <a href="#delete-data">모두 지울 수도 있습니다</a></span><span lang="en">Memories and login stay. <a href="#delete-data">You can delete them too</a></span></td>
         </tr>
         <tr>
           <th scope="row"><span lang="ko">자동 실행</span><span lang="en">Auto-start</span></th>
@@ -216,6 +231,7 @@
         <li><a href="https://github.com/openai/codex">Codex CLI</a></li>
         <li><span lang="ko">Codex가 포함된 ChatGPT 요금제</span><span lang="en">A ChatGPT plan that includes Codex</span></li>
       </ul>
+      <p class="sub"><span lang="ko">Docker와 API 키는 필요하지 않습니다.</span><span lang="en">You do not need Docker or an API key.</span></p>
     </div>
     <div>
       <div class="tabs" role="tablist" aria-label="Install">
@@ -227,7 +243,7 @@
       <div class="pane" id="pane-agent" role="tabpanel" aria-labelledby="tab-agent">
         <ol class="steps">
           <li><div><h3><span lang="ko">한 줄을 붙여 넣습니다</span><span lang="en">Paste one line</span></h3><div class="cmd"><code id="agentPrompt2">Set up shared memory for my coding agents: https://github.com/cskwork/hindsight-agent-setup</code><button type="button" class="copy" data-copy="agentPrompt2"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div></div></li>
-          <li><div><h3><span lang="ko">바뀌는 내용을 확인하고 허락합니다</span><span lang="en">Read what will change and agree</span></h3><p><span lang="ko">에이전트가 미리 보기를 실행해 이 컴퓨터에서 바뀔 파일을 알려 줍니다. 허락하기 전에는 아무것도 바꾸지 않습니다.</span><span lang="en">The agent runs the preview and lists the files that would change on this computer. It waits for your answer.</span></p></div></li>
+          <li><div><h3><span lang="ko">바뀌는 내용을 확인하고 허락합니다</span><span lang="en">Read what will change and agree</span></h3><p><span lang="ko">에이전트가 미리 보기를 실행해 이 컴퓨터에서 바뀔 파일과 밖으로 전송되는 내용을 알려 줍니다. 허락하기 전에는 아무것도 바꾸지 않습니다.</span><span lang="en">The agent runs the preview and tells you which files would change on this computer and what is sent out. It waits for your answer.</span></p></div></li>
           <li><div><h3><span lang="ko">ChatGPT에 한 번 로그인합니다</span><span lang="en">Log in to ChatGPT once</span></h3><p><span lang="ko">기억 서버만 쓰는 로그인이라서 평소 쓰는 Codex 로그인에는 영향이 없습니다.</span><span lang="en">This login belongs to the memory server, so your own Codex stays logged in.</span></p></div></li>
           <li><div><h3><span lang="ko">에이전트를 새로 시작합니다</span><span lang="en">Start new agent sessions</span></h3><p><span lang="ko">설치와 확인이 끝나면 새 세션부터 기억을 씁니다.</span><span lang="en">After the install and its check, new sessions use the memory.</span></p></div></li>
         </ol>
@@ -247,6 +263,7 @@
           <legend><span lang="ko">선택 사항</span><span lang="en">Options</span></legend>
           <label><input type="checkbox" name="webUi" checked><span lang="ko">관리 화면 설치</span><span lang="en">Install the web UI</span></label>
           <label><input type="checkbox" name="claudeFallback" checked><span lang="ko">Codex 한도에 걸리면 Claude 사용</span><span lang="en">Use Claude when Codex hits its limit</span></label>
+          <label><input type="checkbox" name="keepActionsOut"><span lang="ko">명령어와 파일 경로는 보내지 않기</span><span lang="en">Keep commands and file paths out</span></label>
           <label class="field"><span><span lang="ko">기억 저장소 이름</span><span lang="en">Memory bank name</span></span><input type="text" name="bank" placeholder="agents" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="bankError"></label>
           <p class="error" id="bankError" role="alert" hidden><span lang="ko">영문자나 숫자로 시작하고, 영문자, 숫자, 점, 밑줄, 하이픈만 쓰세요.</span><span lang="en">Start with a letter or digit, and use only letters, digits, dots, underscores and hyphens.</span></p>
         </fieldset>
@@ -255,18 +272,18 @@
       <div class="pane" id="pane-mac" role="tabpanel" aria-labelledby="tab-mac">
         <h3 class="os-title">macOS / Linux</h3>
         <ol class="steps">
-          <li><div><h3><span lang="ko">기억 서버용 ChatGPT 로그인 (한 번만)</span><span lang="en">ChatGPT login for the memory server (once)</span></h3><div class="cmd"><code id="macLogin">mkdir -p ~/.hindsight/codex-home &amp;&amp; CODEX_HOME=~/.hindsight/codex-home codex login</code><button type="button" class="copy" data-copy="macLogin"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div></div></li>
-          <li data-needs-options><div><h3><span lang="ko">바뀌는 내용 미리 보기</span><span lang="en">Preview the changes</span></h3><div class="cmd"><code id="macPreview">curl -fsSL https://raw.githubusercontent.com/cskwork/hindsight-agent-setup/main/bootstrap.sh | bash -s -- --dry-run</code><button type="button" class="copy" data-copy="macPreview"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div><p><span lang="ko">아무것도 설치하지 않고, 준비되지 않은 것이 있으면 알려 줍니다.</span><span lang="en">Installs nothing, and tells you if something is missing.</span></p></div></li>
-          <li data-needs-options><div><h3><span lang="ko">설치</span><span lang="en">Install</span></h3><div class="cmd"><code id="macInstall">curl -fsSL https://raw.githubusercontent.com/cskwork/hindsight-agent-setup/main/bootstrap.sh | bash</code><button type="button" class="copy" data-copy="macInstall"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div></div></li>
+          <li data-needs-options><div><h3><span lang="ko">바뀌는 내용 미리 보기</span><span lang="en">Preview the changes</span></h3><div class="cmd"><code id="macPreview">curl -fsSL https://raw.githubusercontent.com/cskwork/hindsight-agent-setup/main/bootstrap.sh | bash -s -- --dry-run</code><button type="button" class="copy" data-copy="macPreview"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div><p><span lang="ko">아무것도 설치하지 않습니다. 새로 생기는 파일, 바뀌는 파일, 준비되지 않은 것을 알려 줍니다.</span><span lang="en">Installs nothing. It lists new files, changed files and anything that is missing.</span></p></div></li>
+          <li data-needs-options><div><h3><span lang="ko">설치</span><span lang="en">Install</span></h3><div class="cmd"><code id="macInstall">curl -fsSL https://raw.githubusercontent.com/cskwork/hindsight-agent-setup/main/bootstrap.sh | bash</code><button type="button" class="copy" data-copy="macInstall"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div><p><span lang="ko">처음에는 브라우저가 열립니다. ChatGPT에 한 번 로그인하면 나머지는 자동으로 진행됩니다. 기억 서버만 쓰는 로그인이라서 평소 쓰는 Codex 로그인에는 영향이 없습니다.</span><span lang="en">The first time, a browser opens. Log in to ChatGPT once and the rest runs by itself. This login belongs to the memory server, so your own Codex stays logged in.</span></p></div></li>
+          <li><div><h3><span lang="ko">에이전트를 새로 시작합니다</span><span lang="en">Start new agent sessions</span></h3><p><span lang="ko">마지막에 이런 줄이 나오면 성공입니다. 실제로 기억을 하나 저장하고 다시 찾아본 뒤에만 나옵니다.</span><span lang="en">A last line like this means it worked. It appears only after a test memory was stored and found again.</span></p><p class="result"><code id="doneSample">==&gt; Done. Server: http://127.0.0.1:8888  bank: agents  model: gpt-5.4-mini (low)</code></p><p><span lang="ko">켜 둔 에이전트를 닫고 새로 시작하면 그때부터 기억을 씁니다.</span><span lang="en">Close the agents that are running and start them again. New sessions use the memory.</span> <span data-needs-ui><span lang="ko">저장된 기억은 관리 화면 <a href="http://127.0.0.1:9999">127.0.0.1:9999</a>에서 볼 수 있습니다.</span><span lang="en">See what was saved in the web UI at <a href="http://127.0.0.1:9999">127.0.0.1:9999</a>.</span></span></p></div></li>
         </ol>
       </div>
 
       <div class="pane" id="pane-win" role="tabpanel" aria-labelledby="tab-win">
         <h3 class="os-title">Windows</h3>
         <ol class="steps">
-          <li><div><h3><span lang="ko">기억 서버용 ChatGPT 로그인 (한 번만)</span><span lang="en">ChatGPT login for the memory server (once)</span></h3><div class="cmd"><code id="winLogin">mkdir -Force "$HOME\.hindsight\codex-home" | Out-Null; $env:CODEX_HOME="$HOME\.hindsight\codex-home"; codex login; Remove-Item Env:CODEX_HOME</code><button type="button" class="copy" data-copy="winLogin"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div></div></li>
-          <li data-needs-options><div><h3><span lang="ko">바뀌는 내용 미리 보기</span><span lang="en">Preview the changes</span></h3><div class="cmd"><code id="winPreview">$env:HINDSIGHT_DRY_RUN='1'; irm https://raw.githubusercontent.com/cskwork/hindsight-agent-setup/main/bootstrap.ps1 | iex; Remove-Item Env:HINDSIGHT_DRY_RUN</code><button type="button" class="copy" data-copy="winPreview"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div><p><span lang="ko">PowerShell에서 실행하세요. 아무것도 설치하지 않습니다.</span><span lang="en">Run it in PowerShell. It installs nothing.</span></p></div></li>
-          <li data-needs-options><div><h3><span lang="ko">설치</span><span lang="en">Install</span></h3><div class="cmd"><code id="winInstall">irm https://raw.githubusercontent.com/cskwork/hindsight-agent-setup/main/bootstrap.ps1 | iex</code><button type="button" class="copy" data-copy="winInstall"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div></div></li>
+          <li data-needs-options><div><h3><span lang="ko">바뀌는 내용 미리 보기</span><span lang="en">Preview the changes</span></h3><div class="cmd"><code id="winPreview">$env:HINDSIGHT_DRY_RUN='1'; irm https://raw.githubusercontent.com/cskwork/hindsight-agent-setup/main/bootstrap.ps1 | iex; Remove-Item Env:HINDSIGHT_DRY_RUN</code><button type="button" class="copy" data-copy="winPreview"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div><p><span lang="ko">PowerShell에서 실행하세요. 아무것도 설치하지 않습니다. 새로 생기는 파일, 바뀌는 파일, 준비되지 않은 것을 알려 줍니다.</span><span lang="en">Run it in PowerShell. It installs nothing. It lists new files, changed files and anything that is missing.</span></p></div></li>
+          <li data-needs-options><div><h3><span lang="ko">설치</span><span lang="en">Install</span></h3><div class="cmd"><code id="winInstall">irm https://raw.githubusercontent.com/cskwork/hindsight-agent-setup/main/bootstrap.ps1 | iex</code><button type="button" class="copy" data-copy="winInstall"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div><p><span lang="ko">처음에는 브라우저가 열립니다. ChatGPT에 한 번 로그인하면 나머지는 자동으로 진행됩니다. 기억 서버만 쓰는 로그인이라서 평소 쓰는 Codex 로그인에는 영향이 없습니다.</span><span lang="en">The first time, a browser opens. Log in to ChatGPT once and the rest runs by itself. This login belongs to the memory server, so your own Codex stays logged in.</span></p></div></li>
+          <li><div><h3><span lang="ko">에이전트를 새로 시작합니다</span><span lang="en">Start new agent sessions</span></h3><p><span lang="ko">마지막에 이런 줄이 나오면 성공입니다. 실제로 기억을 하나 저장하고 다시 찾아본 뒤에만 나옵니다.</span><span lang="en">A last line like this means it worked. It appears only after a test memory was stored and found again.</span></p><p class="result"><code>==&gt; Done. Server: http://127.0.0.1:8888  bank: agents  model: gpt-5.4-mini (low)</code></p><p><span lang="ko">켜 둔 에이전트를 닫고 새로 시작하면 그때부터 기억을 씁니다.</span><span lang="en">Close the agents that are running and start them again. New sessions use the memory.</span> <span data-needs-ui><span lang="ko">저장된 기억은 관리 화면 <a href="http://127.0.0.1:9999">127.0.0.1:9999</a>에서 볼 수 있습니다.</span><span lang="en">See what was saved in the web UI at <a href="http://127.0.0.1:9999">127.0.0.1:9999</a>.</span></span></p></div></li>
         </ol>
       </div>
     </div>
@@ -280,35 +297,64 @@
       <p class="sub" lang="ko">Claude Code와 Codex, Pi가 있고 Hermes는 다른 기억 제공자를 쓰던 Mac에서 실행한 예입니다. 결과는 컴퓨터마다 다릅니다.</p>
       <p class="sub" lang="en">An example from a Mac with Claude Code, Codex and Pi, where Hermes used another memory provider. Yours will differ.</p>
     </div>
-    <pre class="screen" tabindex="0" role="region" aria-label="install.sh --dry-run"><code id="previewSample"><b>==&gt; What this install sets up</b>
-   Memory server   http://127.0.0.1:8888, starts at login
-   Web UI          http://127.0.0.1:9999, starts at login
-   Memory model    gpt-5.4-mini (checked again after login)
-   Fallback model  claude-haiku-4-5, only during Codex usage limits
-   ChatGPT login   needed once, in the browser
+    <details class="sample" id="sample" open>
+      <summary><span lang="ko">결과 예 전체 보기</span><span lang="en">The whole example</span></summary>
+      <pre class="screen" tabindex="0" role="region" aria-label="install.sh --dry-run"><code id="previewSample"><b data-ko="설치되는 것">==&gt; What this install sets up</b>
+<span class="row"><span class="name">   Memory server   </span>http://127.0.0.1:8888, starts at login</span>
+<span class="row"><span class="name">   Web UI          </span>http://127.0.0.1:9999, starts at login</span>
+<span class="row"><span class="name">   Memory model    </span>gpt-5.4-mini (checked again after login)</span>
+<span class="row"><span class="name">   Fallback model  </span>claude-haiku-4-5, only during Codex usage limits</span>
+<span class="row"><span class="name">   ChatGPT login   </span>needed once, in the browser</span>
 
-<b>==&gt; Agents to connect</b>
-   Claude Code     hooks, MCP server, skills
-   Codex           hooks, MCP server, skills
-   Pi              package git:github.com/cskwork/pi-hindsight-memory
-   Hermes          memory provider: honcho -&gt; hindsight (uninstall undoes this)
-   Memory bank     agents
+<b data-ko="연결되는 에이전트">==&gt; Agents to connect</b>
+<span class="row"><span class="name">   Claude Code     </span>hooks, MCP server, skills</span>
+<span class="row"><span class="name">   Codex           </span>hooks, MCP server, skills</span>
+<span class="row"><span class="name">   Pi              </span>package git:github.com/cskwork/pi-hindsight-memory</span>
+<span class="row"><span class="name">   Hermes          </span>memory provider: honcho -&gt; hindsight (uninstall undoes this)</span>
+<span class="row"><span class="name">   Memory bank     </span>agents</span>
 
-<b>==&gt; Settings backed up before any change</b>
-   ~/.claude/settings.json
-   ~/.claude.json
-   ~/.codex/config.toml
-   ~/.pi/agent/settings.json
-   ~/.hermes/config.yaml
+<b data-ko="기억을 만들려고 전송하는 내용">==&gt; What is sent to make memories</b>
+<span class="row"><span class="name">   To OpenAI       </span>conversations with your agents, Git commit messages</span>
+<span class="row"><span class="name">   Commands, paths </span>sent too, with any password in them</span>
+<span class="row"><span class="name">   To Anthropic    </span>the same, only during Codex usage limits</span>
 
-<b>==&gt; Files written by this installer</b>
-   ~/.hindsight/server.env
-   ~/.hindsight/run-server.sh
-   ~/Library/LaunchAgents/io.vectorize.hindsight.plist
-   ~/.hindsight/run-ui.sh
-   ~/Library/LaunchAgents/io.vectorize.hindsight-ui.plist
+<b data-ko="바뀌는 내 설정 파일">==&gt; Your settings files that change (each is backed up first)</b>
+<span class="row">   ~/.claude/settings.json</span>
+<span class="row">   ~/.claude.json</span>
+<span class="row">   ~/.codex/config.toml</span>
+<span class="row">   ~/.pi/agent/settings.json</span>
+<span class="row">   ~/.hermes/config.yaml</span>
 
-<b>==&gt; Dry run finished. Nothing was changed.</b></code></pre>
+<b data-ko="새로 생기는 것">==&gt; New files and folders</b>
+<span class="row">   ~/.claude/skills/hindsight-coding-agent/</span>
+<span class="row">   ~/.claude/skills/hindsight-coding-agent-setup/</span>
+<span class="row">   ~/.codex/hooks.json</span>
+<span class="row">   ~/.agents/skills/hindsight-coding-agent/</span>
+<span class="row">   ~/.agents/skills/hindsight-coding-agent-setup/</span>
+<span class="row">   ~/.pi/agent/git/github.com/cskwork/pi-hindsight-memory/</span>
+<span class="row">   ~/.hermes/hindsight/config.json</span>
+<span class="row">   ~/.hindsight/hermes-previous-provider</span>
+<span class="row">   ~/.hindsight/coding-agent.json</span>
+<span class="row">   ~/.hindsight/coding-agents/</span>
+<span class="row">   ~/.hindsight/coding-agents-logs/</span>
+<span class="row">   ~/.hindsight/server.env</span>
+<span class="row">   ~/.hindsight/run-server.sh</span>
+<span class="row">   ~/.hindsight/run-ui.sh</span>
+<span class="row">   ~/.hindsight/codex-home/</span>
+<span class="row">   ~/.hindsight/logs/</span>
+<span class="row">   ~/.hindsight/backups.log</span>
+<span class="row">   ~/.hindsight/setup/</span>
+<span class="row">   ~/Library/LaunchAgents/io.vectorize.hindsight.plist</span>
+<span class="row">   ~/Library/LaunchAgents/io.vectorize.hindsight-ui.plist</span>
+<span class="row">   ~/.pg0/</span>
+
+<b data-ko="설치되는 프로그램">==&gt; Programs installed or updated</b>
+<span class="row"><span class="name">   uv              </span>hindsight-api, which downloads its models at the first start</span>
+<span class="row"><span class="name">   npm             </span>@vectorize-io/hindsight-control-plane</span>
+<span class="row"><span class="name">   Hermes          </span>hindsight-client in the Python that Hermes uses</span>
+
+<b data-ko="아무것도 바꾸지 않음">==&gt; Dry run finished. Nothing was changed.</b></code></pre>
+    </details>
   </div>
 </section>
 
@@ -316,8 +362,8 @@
   <div class="wrap split">
     <div class="side">
       <h2><span lang="ko">제거하고 되돌리기</span><span lang="en">Uninstall and restore</span></h2>
-      <p class="sub" lang="ko">제거해도 기억은 남습니다. 나중에 다시 설치하면 이어서 쓸 수 있습니다.</p>
-      <p class="sub" lang="en">Uninstalling keeps your memories. Install again later and they are still there.</p>
+      <p class="sub" lang="ko">제거만 하면 기억은 남아서, 다시 설치했을 때 이어서 쓸 수 있습니다. <a href="#delete-data">기억과 로그인까지 모두 지우기</a></p>
+      <p class="sub" lang="en">Uninstalling keeps your memories, so they are still there if you install again. You can also <a href="#delete-data">delete the memories and the login</a>.</p>
       <div class="systems" role="group" aria-label="System">
         <button type="button" data-system="mac" aria-pressed="true">macOS / Linux</button><button type="button" data-system="win" aria-pressed="false">Windows</button>
       </div>
@@ -334,6 +380,17 @@
         <p><span lang="ko">에이전트 연결을 끊고 서버를 멈춥니다. 끊지 못한 에이전트가 있으면 이름을 알려 주고, 다시 실행할 수 있습니다.</span><span lang="en">Disconnects the agents and stops the server. If one could not be disconnected it is named, and you can run it again.</span></p>
         <div data-os="mac"><div class="cmd"><code id="macUndo">~/.hindsight/setup/uninstall.sh</code><button type="button" class="copy" data-copy="macUndo"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div></div>
         <div data-os="win"><div class="cmd"><code id="winUndo">powershell -ExecutionPolicy Bypass -File "$HOME\.hindsight\setup\uninstall.ps1"</code><button type="button" class="copy" data-copy="winUndo"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div></div>
+      </div>
+      <div id="delete-data">
+        <h3><span lang="ko">기억과 로그인까지 모두 지우기</span><span lang="en">Delete the memories and the login too</span></h3>
+        <p><span lang="ko">제거하면서 이 컴퓨터에 있는 기억과 대화 기록, 서버 전용 ChatGPT 로그인, 설정, 로그를 함께 지웁니다. 이미 제거한 뒤에도 실행할 수 있습니다. <strong>지운 기억은 되돌릴 수 없습니다.</strong></span><span lang="en">Uninstalls, and deletes the memories and conversation records, the server’s own ChatGPT login, the settings and the logs from this computer. It also works after an uninstall. <strong>Deleted memories cannot be brought back.</strong></span></p>
+        <h4><span lang="ko">무엇이 지워지는지 먼저 보기</span><span lang="en">See what would be deleted</span></h4>
+        <div data-os="mac"><div class="cmd"><code id="macDeletePreview">~/.hindsight/setup/uninstall.sh --delete-data --dry-run</code><button type="button" class="copy" data-copy="macDeletePreview"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div></div>
+        <div data-os="win"><div class="cmd"><code id="winDeletePreview">powershell -ExecutionPolicy Bypass -File "$HOME\.hindsight\setup\uninstall.ps1" -DeleteData -DryRun</code><button type="button" class="copy" data-copy="winDeletePreview"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div></div>
+        <h4><span lang="ko">모두 지우기</span><span lang="en">Delete everything</span></h4>
+        <div data-os="mac"><div class="cmd"><code id="macDelete">~/.hindsight/setup/uninstall.sh --delete-data</code><button type="button" class="copy" data-copy="macDelete"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div></div>
+        <div data-os="win"><div class="cmd"><code id="winDelete">powershell -ExecutionPolicy Bypass -File "$HOME\.hindsight\setup\uninstall.ps1" -DeleteData</code><button type="button" class="copy" data-copy="winDelete"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div></div>
+        <p class="limits"><span lang="ko">각 설정 파일 옆에 만든 백업은 남습니다. 이미 OpenAI나 Anthropic으로 전송된 내용은 이 명령으로 지울 수 없습니다. 기억 몇 개만 지우려면 제거하기 전에 <a href="http://127.0.0.1:9999">관리 화면</a>에서 지우세요.</span><span lang="en">The backups next to each settings file stay. Text already sent to OpenAI or Anthropic cannot be deleted from here. To delete only some memories, use the <a href="http://127.0.0.1:9999">web UI</a> before you uninstall.</span></p>
       </div>
       <div>
         <h3><span lang="ko">설정 파일 되돌리기</span><span lang="en">Restore settings files</span></h3>
@@ -363,13 +420,14 @@
       </div>
       <div>
         <dt><span lang="ko">기억은 어디서 보고 지우나요?</span><span lang="en">Where do I see and delete memories?</span></dt>
-        <dd lang="ko"><a href="http://127.0.0.1:9999">127.0.0.1:9999</a>의 관리 화면에서 찾아보고 지울 수 있습니다. 이 주소는 설치한 컴퓨터에서만 열립니다.</dd>
-        <dd lang="en">In the web UI at <a href="http://127.0.0.1:9999">127.0.0.1:9999</a>. The address only opens on the computer where you installed it.</dd>
+        <dd lang="ko"><a href="http://127.0.0.1:9999">127.0.0.1:9999</a>의 관리 화면에서 찾아보고 지울 수 있습니다. 이 주소는 설치한 컴퓨터에서만 열립니다. 한꺼번에 지우려면 <a href="#delete-data">기억과 로그인까지 모두 지우기</a>를 보세요.</dd>
+        <dd lang="en">In the web UI at <a href="http://127.0.0.1:9999">127.0.0.1:9999</a>. The address only opens on the computer where you installed it. To delete everything at once, see <a href="#delete-data">Delete the memories and the login too</a>.</dd>
       </div>
       <div>
         <dt><span lang="ko">기억이 더 이상 저장되지 않아요</span><span lang="en">Memories stopped being saved</span></dt>
-        <dd lang="ko">대부분 서버 전용 로그인이 만료된 경우입니다. 설치 1단계의 로그인 명령을 다시 실행하세요. 그래도 안 되면 <code>~/.hindsight/logs/server.log</code>의 마지막 부분을 확인하세요.</dd>
-        <dd lang="en">Usually the server’s own login has expired. Run the login command from install step 1 again. If that does not help, read the end of <code>~/.hindsight/logs/server.log</code>.</dd>
+        <dd lang="ko">대부분 서버 전용 로그인이 만료된 경우입니다. 아래 명령으로 다시 로그인하세요. 그래도 안 되면 <code>~/.hindsight/logs/server.log</code>의 마지막 부분을 확인하세요.</dd>
+        <dd lang="en">Usually the server’s own login has expired. Log in again with the command below. If that does not help, read the end of <code>~/.hindsight/logs/server.log</code>.</dd>
+        <dd class="ports"><h3>macOS / Linux</h3><div class="cmd"><code id="macLogin">mkdir -p ~/.hindsight/codex-home &amp;&amp; CODEX_HOME=~/.hindsight/codex-home codex login</code><button type="button" class="copy" data-copy="macLogin"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div><h3>Windows</h3><div class="cmd"><code id="winLogin">mkdir -Force "$HOME\.hindsight\codex-home" | Out-Null; $env:CODEX_HOME="$HOME\.hindsight\codex-home"; codex login; Remove-Item Env:CODEX_HOME</code><button type="button" class="copy" data-copy="winLogin"><svg aria-hidden="true"><use href="#icon-copy"/></svg><span class="when-idle"><span lang="ko">복사</span><span lang="en">Copy</span></span><span class="when-copied"><span lang="ko">복사됨</span><span lang="en">Copied</span></span><span class="when-failed"><span lang="ko">직접 복사하세요</span><span lang="en">Copy by hand</span></span></button></div></dd>
       </div>
       <div>
         <dt><span lang="ko">“Port 8888 is already used”가 나와요</span><span lang="en">It says “Port 8888 is already used”</span></dt>
@@ -386,11 +444,6 @@
         <dt><span lang="ko">업데이트는 어떻게 하나요?</span><span lang="en">How do I update?</span></dt>
         <dd lang="ko">설치 명령을 다시 실행하면 서버와 관리 화면이 최신 버전으로 바뀝니다. 직접 고친 기억 저장소와 프로젝트 설정은 유지됩니다.</dd>
         <dd lang="en">Run the install command again to get the latest server and web UI. Your own bank and project settings are kept.</dd>
-      </div>
-      <div>
-        <dt><span lang="ko">기억까지 모두 지우려면?</span><span lang="en">How do I delete the memories too?</span></dt>
-        <dd lang="ko">먼저 제거 명령을 실행한 다음 <code>~/.pg0/instances/hindsight</code> 폴더를 지우세요. 이 작업은 되돌릴 수 없습니다.</dd>
-        <dd lang="en">Uninstall first, then delete the folder <code>~/.pg0/instances/hindsight</code>. This cannot be undone.</dd>
       </div>
     </dl>
   </div>

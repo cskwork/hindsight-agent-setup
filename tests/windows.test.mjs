@@ -73,6 +73,32 @@ windowsTest("a dry run explains the plan and changes nothing", (box) => {
   assert.deepEqual(box.snapshot().filter((line) => !/^\.(cache|local|config)\/powershell/.test(line)), before);
 });
 
+windowsTest("the preview separates new files from changed ones and says what is sent", (box) => {
+  box.write(".claude/settings.json", {});
+  const shown = run(box, "install.ps1", "-DryRun", { HINDSIGHT_AGENTS: "claude-code codex", HINDSIGHT_RETAIN_ACTIONS: "0" });
+  assert.equal(shown.code, 0, shown.all);
+  assert.match(shown.all, /settings files that change[^\n]*\n {3}~[\\/]\.claude[\\/]settings\.json\n\n==> New files and folders\n[\s\S]*\.codex[\\/]hooks\.json[\s\S]*\.pg0/);
+  assert.match(shown.all, /Commands, paths left out/);
+  assert.match(run(box, "install.ps1", "-DryRun").all, /Commands, paths sent too/);
+});
+
+windowsTest("-DeleteData deletes the memories and the login, and nothing else", (box) => {
+  assert.equal(run(box, "install.ps1", "", { HINDSIGHT_RETAIN_ACTIONS: "0" }).code, 0);
+  assert.equal(box.json(".hindsight/coding-agent.json").retainActions, false);
+  box.write(".pg0/instances/hindsight/data/base", "memories");
+  box.write(".pg0/installation/postgres", "");
+  box.write(".hindsight/codex-home/auth.json", "{}");
+  box.write(".hindsight/notes/mine.txt", "mine");
+  const preview = run(box, "uninstall.ps1", "-DeleteData -DryRun");
+  assert.match(preview.all, /deleted for good/);
+  assert.ok(box.exists(".pg0/instances/hindsight/data/base"));
+  const result = run(box, "uninstall.ps1", "-DeleteData");
+  assert.equal(result.code, 0, result.all);
+  assert.match(result.all, /notes/);
+  const left = box.snapshot().map((entry) => entry.split(" ")[0]).filter((name) => /^\.(pg0|hindsight)/.test(name));
+  assert.deepEqual(left, [".hindsight/notes/mine.txt"]);
+});
+
 windowsTest("an unknown option is refused instead of installing", (box) => {
   for (const script of ["install.ps1", "uninstall.ps1", "restore.ps1"]) {
     assert.notEqual(run(box, script, "--dry-run").code, 0, script);

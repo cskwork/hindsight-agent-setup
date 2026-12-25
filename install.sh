@@ -32,6 +32,7 @@ MODEL="${HINDSIGHT_MODEL:-}"                    # empty = cheapest Codex model o
 REASONING="${HINDSIGHT_REASONING:-low}"         # low | medium | high | xhigh
 FALLBACK="${HINDSIGHT_FALLBACK_MODEL:-claude-haiku-4-5}"  # used via your Claude login while the Codex model is rate-limited; none = off
 BANK="${HINDSIGHT_BANK:-}"                      # empty = keep the bank already configured, else "agents"
+RETAIN_ACTIONS="${HINDSIGHT_RETAIN_ACTIONS:-}"  # 0 = never send commands and paths; empty = keep the current choice, else 1
 PORT="${HINDSIGHT_PORT:-8888}"
 UI_PORT="${HINDSIGHT_UI_PORT:-9999}"
 UI="${HINDSIGHT_UI:-1}"                          # 1 = also run the web UI at login
@@ -56,6 +57,7 @@ check_options() {
   is_port "$UI_PORT" || problem "HINDSIGHT_UI_PORT must be a port number, not '$UI_PORT'"
   [ "$PORT" != "$UI_PORT" ] || problem "HINDSIGHT_PORT and HINDSIGHT_UI_PORT must differ"
   case "$UI" in 0|1) ;; *) problem "HINDSIGHT_UI must be 0 or 1, not '$UI'" ;; esac
+  case "$RETAIN_ACTIONS" in ""|0|1) ;; *) problem "HINDSIGHT_RETAIN_ACTIONS must be 0 or 1, not '$RETAIN_ACTIONS'" ;; esac
   case "$REASONING" in
     low|medium|high|xhigh) ;;
     *) problem "HINDSIGHT_REASONING must be low, medium, high or xhigh, not '$REASONING'" ;;
@@ -148,6 +150,7 @@ pick_model() { settings pick-model "$CODEX_HOME_DIR/models_cache.json" "$HOME/.c
 show_plan() {
   show_server_plan
   show_agent_plan
+  show_sending_plan
   show_file_plan
 }
 
@@ -180,27 +183,91 @@ show_agent_plan() {
     esac
   fi
   if [ -n "$SKIPPED" ]; then note "Not found       ${SKIPPED# }"; fi
-  if has node && { [ ${#CODING[@]} -gt 0 ] || [ "$PI" = 1 ]; }; then
-    note "Memory bank     $(settings bank coding-agent "$CODING_CONFIG" "$API_URL" "$BANK" 2>/dev/null || echo unknown)"
+  if has node && uses_coding_config; then
+    note "Memory bank     $(coding_settings bank 2>/dev/null || echo unknown)"
   fi
 }
 
-show_file_plan() {
-  local file found=0
-  say "Settings backed up before any change"
-  for file in "${AGENT_FILES[@]}"; do
-    if [ -e "$file" ]; then note "$(tilde "$file")"; found=1; fi
-  done
-  if [ "$found" = 0 ]; then note "None exist yet"; fi
+uses_coding_config() { [ ${#CODING[@]} -gt 0 ] || [ "$PI" = 1 ]; }
+coding_settings() { settings "$1" coding-agent "$CODING_CONFIG" "$API_URL" "$BANK" "$RETAIN_ACTIONS"; }
 
-  say "Files written by this installer"
-  note "$(tilde "$HOME_DIR/server.env")"
-  note "$(tilde "$HOME_DIR/run-server.sh")"
-  note "$(tilde "$(service_file "$LABEL")")"
-  if [ "$UI" = 1 ]; then
-    note "$(tilde "$HOME_DIR/run-ui.sh")"
-    note "$(tilde "$(service_file "$LABEL-ui")")"
+show_sending_plan() {
+  local actions="sent too, with any password in them"
+  if has node && uses_coding_config && [ "$(coding_settings actions 2>/dev/null)" = "left out" ]; then
+    actions="left out for Claude Code, Codex and Pi"
   fi
+  say "What is sent to make memories"
+  note "To OpenAI       conversations with your agents, Git commit messages"
+  note "Commands, paths $actions"
+  if [ "$USE_FALLBACK" = 1 ]; then note "To Anthropic    the same, only during Codex usage limits"; fi
+}
+
+# Everything the install writes, one path per line. A folder ends with a slash.
+planned_files() {
+  local agent skill
+  for agent in ${CODING[@]+"${CODING[@]}"}; do
+    if [ "$agent" = claude-code ]; then printf '%s\n' "$HOME/.claude/settings.json" "$HOME/.claude.json"
+    else printf '%s\n' "$HOME/.codex/hooks.json" "$HOME/.codex/config.toml"; fi
+    for skill in hindsight-coding-agent hindsight-coding-agent-setup; do
+      if [ "$agent" = claude-code ]; then printf '%s\n' "$HOME/.claude/skills/$skill/"
+      else printf '%s\n' "$HOME/.agents/skills/$skill/"; fi
+    done
+  done
+  if [ "$PI" = 1 ]; then
+    printf '%s\n' "$HOME/.pi/agent/settings.json"
+    case "$PI_PACKAGE" in
+      git:*) printf '%s\n' "$HOME/.pi/agent/git/${PI_PACKAGE#git:}/" ;;
+      npm:*) printf '%s\n' "$HOME/.pi/agent/npm/" ;;
+    esac
+  fi
+  if [ -n "$HERMES_PYTHON" ]; then
+    printf '%s\n' "$HERMES_CONFIG" "$HERMES_HINDSIGHT"
+    if [ "$(hermes_provider)" != hindsight ]; then printf '%s\n' "$PREVIOUS_HERMES"; fi
+  fi
+  if uses_coding_config; then
+    printf '%s\n' "$CODING_CONFIG" "$HOME_DIR/coding-agents/" "$HOME_DIR/coding-agents-logs/"
+  fi
+  printf '%s\n' "$HOME_DIR/server.env" "$HOME_DIR/run-server.sh"
+  if [ "$UI" = 1 ]; then printf '%s\n' "$HOME_DIR/run-ui.sh"; fi
+  printf '%s\n' "$CODEX_HOME_DIR/" "$HOME_DIR/logs/" "$BACKUP_LOG"
+  if [ "${HINDSIGHT_BOOTSTRAP:-0}" = 1 ]; then printf '%s\n' "$HOME_DIR/setup/"; fi
+  service_file "$LABEL"; echo
+  if [ "$UI" = 1 ]; then service_file "$LABEL-ui"; echo; fi
+  if [ -e "$POSTGRES_DIR" ]; then printf '%s\n' "$DATABASE/"; else printf '%s\n' "$POSTGRES_DIR/"; fi
+}
+
+# note_paths <path...>: one line per path, or "None".
+note_paths() {
+  local file
+  [ $# -gt 0 ] || note "None"
+  for file in "$@"; do note "$(tilde "$file")"; done
+}
+
+show_file_plan() {
+  local file created=() changed=() replaced=()
+  while IFS= read -r file; do
+    if [ ! -e "$file" ]; then created+=("$file")
+    elif is_agent_file "$file"; then changed+=("$file")
+    else
+      case "$file" in
+        "$CODEX_HOME_DIR/"|"$DATABASE/"|"$BACKUP_LOG"|*logs/) ;;   # data of an earlier install, kept as it is
+        *) replaced+=("$file") ;;
+      esac
+    fi
+  done <<< "$(planned_files)"
+
+  say "Your settings files that change (each is backed up first)"
+  note_paths ${changed[@]+"${changed[@]}"}
+  say "New files and folders"
+  note_paths ${created[@]+"${created[@]}"}
+  if [ ${#replaced[@]} -gt 0 ]; then
+    say "Files of an earlier install that are replaced"
+    note_paths "${replaced[@]}"
+  fi
+  say "Programs installed or updated"
+  note "uv              hindsight-api, which downloads its models at the first start"
+  if [ "$UI" = 1 ]; then note "npm             @vectorize-io/hindsight-control-plane"; fi
+  if [ -n "$HERMES_PYTHON" ]; then note "Hermes          hindsight-client in the Python that Hermes uses"; fi
 }
 
 report_problems() {
@@ -348,14 +415,14 @@ wait_for_server() {
 }
 
 connect_agents() {
+  # Before the hooks exist, so that the first conversation already follows these settings.
+  # The upstream installer keeps what it finds in this file.
+  if uses_coding_config; then USED_BANK="$(coding_settings merge)"; fi
   if [ ${#CODING[@]} -gt 0 ]; then
     say "Connecting: ${CODING[*]}"
     npx -y @vectorize-io/hindsight-coding-agents install "${CODING[@]}" --server self-hosted --api-url "$API_URL"
   fi
   if [ "$PI" = 1 ]; then connect_pi; fi
-  if [ ${#CODING[@]} -gt 0 ] || [ "$PI" = 1 ]; then
-    USED_BANK="$(settings merge coding-agent "$CODING_CONFIG" "$API_URL" "$BANK")"
-  fi
   if [ -n "$HERMES_PYTHON" ]; then connect_hermes; fi
   if [ -n "$SKIPPED" ]; then note "Not found, skipped: ${SKIPPED# }"; fi
 }
@@ -413,8 +480,8 @@ fi
 trap explain_failure EXIT
 say "Backing up settings"
 backup_all "before install"
+login_server       # first, because it is the only step that needs a person
 install_server
-login_server
 if [ -z "$MODEL" ]; then MODEL="$(pick_model)"; fi
 write_server_config
 if [ "$UI" = 1 ]; then install_ui; fi
