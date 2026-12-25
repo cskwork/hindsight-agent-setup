@@ -14,6 +14,7 @@ $Model     = Env-Or 'HINDSIGHT_MODEL'     ''   # empty = cheapest Codex model on
 $Reasoning = Env-Or 'HINDSIGHT_REASONING' 'low'
 $Fallback  = Env-Or 'HINDSIGHT_FALLBACK_MODEL' 'claude-haiku-4-5'   # used via your Claude login while the Codex model is rate-limited; none = off
 $Bank      = Env-Or 'HINDSIGHT_BANK'      ''   # empty = keep the bank already configured, else "agents"
+$RetainActions = Env-Or 'HINDSIGHT_RETAIN_ACTIONS' ''   # 0 = never send commands and paths; empty = keep the current choice, else 1
 $Port      = Env-Or 'HINDSIGHT_PORT'      '8888'
 $UiPort    = Env-Or 'HINDSIGHT_UI_PORT'   '9999'
 $Ui        = Env-Or 'HINDSIGHT_UI'        '1'
@@ -34,6 +35,7 @@ function Test-Options {
   if (-not (Test-Port $UiPort)) { $Problems.Add("HINDSIGHT_UI_PORT must be a port number, not '$UiPort'") }
   if ($Port -eq $UiPort) { $Problems.Add('HINDSIGHT_PORT and HINDSIGHT_UI_PORT must differ') }
   if ($Ui -notin '0', '1') { $Problems.Add("HINDSIGHT_UI must be 0 or 1, not '$Ui'") }
+  if ($RetainActions -notin '', '0', '1') { $Problems.Add("HINDSIGHT_RETAIN_ACTIONS must be 0 or 1, not '$RetainActions'") }
   if ($Reasoning -notin 'low', 'medium', 'high', 'xhigh') { $Problems.Add("HINDSIGHT_REASONING must be low, medium, high or xhigh, not '$Reasoning'") }
   foreach ($agent in $Agents) {
     if ($agent -notin 'claude-code', 'codex', 'hermes', 'pi') {
@@ -95,6 +97,7 @@ if ($Agents -contains 'claude-code' -and (Has claude)) { $Coding += 'claude-code
 if ($Agents -contains 'codex') { $Coding += 'codex' }
 $ConnectPi    = ($Agents -contains 'pi') -and (Has pi)
 $HermesPython = Find-HermesPython
+$UsesCodingConfig = $Coding.Count -or $ConnectPi
 $UseFallback  = $Fallback -ne 'none' -and (Has claude)
 $Skipped      = @($Agents | Where-Object {
   ($_ -eq 'claude-code' -and -not (Has claude)) -or ($_ -eq 'pi' -and -not $ConnectPi) -or ($_ -eq 'hermes' -and -not $HermesPython)
@@ -124,20 +127,84 @@ function Show-AgentPlan {
     else { Note "Hermes          memory provider: $provider -> hindsight (uninstall undoes this)" }
   }
   if ($Skipped.Count) { Note "Not found       $($Skipped -join ' ')" }
-  if ((Has node) -and -not $Problems.Count -and ($Coding.Count -or $ConnectPi)) {
-    Note "Memory bank     $(node $SettingsCli bank coding-agent $CodingConfig $ApiUrl $Bank)"
+  if ((Has node) -and -not $Problems.Count -and $UsesCodingConfig) {
+    Note "Memory bank     $(Use-CodingSettings bank)"
   }
 }
 
+# Windows PowerShell 5.1 drops empty arguments, so an unset option travels as quotes.
+function Use-CodingSettings($command) {
+  $unset = if ($PSVersionTable.PSVersion.Major -lt 7) { '""' } else { '' }
+  $bankName = if ($Bank) { $Bank } else { $unset }
+  $actions  = if ($RetainActions) { $RetainActions } else { $unset }
+  node $SettingsCli $command coding-agent $CodingConfig $ApiUrl $bankName $actions
+}
+
+function Show-SendingPlan {
+  $actions = 'sent too, with any password in them'
+  if ((Has node) -and $UsesCodingConfig -and (Use-CodingSettings actions) -eq 'left out') {
+    $actions = 'left out for Claude Code, Codex and Pi'
+  }
+  Say 'What is sent to make memories'
+  Note 'To OpenAI       conversations with your agents, Git commit messages'
+  Note "Commands, paths $actions"
+  if ($UseFallback) { Note 'To Anthropic    the same, only during Codex usage limits' }
+}
+
+# Everything the install writes. A folder ends with a backslash.
+function Get-PlannedFiles {
+  $skills = 'hindsight-coding-agent\', 'hindsight-coding-agent-setup\'
+  if ($Coding -contains 'claude-code') {
+    (Join-Path $HOME '.claude\settings.json'), (Join-Path $HOME '.claude.json')
+    foreach ($skill in $skills) { Join-Path $HOME ".claude\skills\$skill" }
+  }
+  if ($Coding -contains 'codex') {
+    (Join-Path $HOME '.codex\hooks.json'), (Join-Path $HOME '.codex\config.toml')
+    foreach ($skill in $skills) { Join-Path $HOME ".agents\skills\$skill" }
+  }
+  if ($ConnectPi) {
+    Join-Path $HOME '.pi\agent\settings.json'
+    if ($PiPackage -like 'git:*') { Join-Path $HOME ".pi\agent\git\$($PiPackage.Substring(4) -replace '/', '\')\" }
+    if ($PiPackage -like 'npm:*') { Join-Path $HOME '.pi\agent\npm\' }
+  }
+  if ($HermesPython) {
+    $HermesConfig, $HermesHindsight
+    if ((Get-HermesProvider) -ne 'hindsight') { $PreviousHermes }
+  }
+  if ($UsesCodingConfig) { $CodingConfig, (Join-Path $HomeDir 'coding-agents\'), (Join-Path $HomeDir 'coding-agents-logs\') }
+  $RunServer
+  if ($Ui -eq '1') { $RunUi }
+  "$CodexHomeDir\", "$LogDir\", $BackupLog
+  if ($env:HINDSIGHT_BOOTSTRAP -eq '1') { Join-Path $HomeDir 'setup\' }
+  if (Test-Path $PostgresDir) { "$Database\" } else { "$PostgresDir\" }
+}
+
 function Show-FilePlan {
-  $existing = @($AgentFiles | Where-Object { Test-Path $_ })
-  Say 'Settings backed up before any change'
-  foreach ($file in $existing) { Note (Tilde $file) }
-  if (-not $existing.Count) { Note 'None exist yet' }
-  Say 'Files and tasks written by this installer'
-  Note (Tilde $RunServer)
-  Note "Scheduled Task '$TaskServer'"
-  if ($Ui -eq '1') { Note (Tilde $RunUi); Note "Scheduled Task '$TaskUi'" }
+  # Data of an earlier install is kept as it is, so it is neither new nor replaced.
+  $kept = "$CodexHomeDir\", "$LogDir\", $BackupLog, "$Database\", (Join-Path $HomeDir 'coding-agents-logs\')
+  $files    = @(Get-PlannedFiles)
+  $existing = @($files | Where-Object { Test-Path $_ })
+  $changed  = @($existing | Where-Object { $AgentFiles -contains $_ })
+  $created  = @($files | Where-Object { $existing -notcontains $_ })
+  $replaced = @($existing | Where-Object { $changed -notcontains $_ -and $kept -notcontains $_ })
+
+  Say 'Your settings files that change (each is backed up first)'
+  if (-not $changed.Count) { Note 'None' }
+  foreach ($file in $changed) { Note (Tilde $file) }
+  Say 'New files and folders'
+  if (-not $created.Count) { Note 'None' }
+  foreach ($file in $created) { Note (Tilde $file) }
+  if ($replaced.Count) {
+    Say 'Files of an earlier install that are replaced'
+    foreach ($file in $replaced) { Note (Tilde $file) }
+  }
+  Say 'Scheduled Tasks'
+  Note $TaskServer
+  if ($Ui -eq '1') { Note $TaskUi }
+  Say 'Programs installed or updated'
+  Note 'uv              hindsight-api, which downloads its models at the first start'
+  if ($Ui -eq '1') { Note 'npm             @vectorize-io/hindsight-control-plane' }
+  if ($HermesPython) { Note 'Hermes          hindsight-client in the Python that Hermes uses' }
 }
 
 # 3. Install ------------------------------------------------------------------
@@ -244,19 +311,14 @@ function Connect-Pi {
   Note "$PiPackage installed"
 }
 
-function Merge-Settings($kind, $path) {
-  $used = node $SettingsCli merge $kind $path $ApiUrl $Bank
-  if ($LASTEXITCODE -ne 0) { throw "Could not write $path" }
-  return $used
-}
-
 function Connect-Hermes {
   Say 'Connecting: hermes'
   uv pip install --quiet --python $HermesPython 'hindsight-client>=0.6.1' | Out-Null
   if ($LASTEXITCODE -ne 0) { throw 'hindsight-client could not be installed for Hermes' }
   $previous = Get-HermesProvider
   if ($previous -ne 'hindsight') { Set-Content -Path $PreviousHermes -Value $previous -Encoding Ascii }
-  $used = Merge-Settings hermes $HermesHindsight
+  $used = node $SettingsCli merge hermes $HermesHindsight $ApiUrl $Bank
+  if ($LASTEXITCODE -ne 0) { throw "Could not write $HermesHindsight" }
   hermes config set memory.provider hindsight | Out-Null
   if ($LASTEXITCODE -ne 0) { throw 'hermes config set memory.provider failed' }
   return $used
@@ -281,6 +343,7 @@ function Test-Memory {
 
 Show-ServerPlan
 Show-AgentPlan
+Show-SendingPlan
 Show-FilePlan
 if ($Problems.Count) {
   Write-Host "`nNothing was changed. Fix this first:" -ForegroundColor Red
@@ -293,8 +356,8 @@ $BackupStamp = ''
 try {
   Say 'Backing up settings'
   $BackupStamp = Backup-All 'before install'
+  Connect-ChatGpt   # first, because it is the only step that needs a person
   $serverExe = Install-Server
-  Connect-ChatGpt
   if (-not $Model) { $Model = Get-MemoryModel }
   Write-ServerScript $serverExe
   if ($Ui -eq '1') { Install-Ui }
@@ -306,9 +369,14 @@ try {
   Wait-Server
 
   $usedBank = ''
+  # Before the hooks exist, so that the first conversation already follows these settings.
+  # The upstream installer keeps what it finds in this file.
+  if ($UsesCodingConfig) {
+    $usedBank = Use-CodingSettings merge
+    if ($LASTEXITCODE -ne 0) { throw "Could not write $CodingConfig" }
+  }
   if ($Coding.Count) { Connect-CodingAgents }
   if ($ConnectPi) { Connect-Pi }
-  if ($Coding.Count -or $ConnectPi) { $usedBank = Merge-Settings coding-agent $CodingConfig }
   if ($HermesPython) { $hermesBank = Connect-Hermes; if (-not $usedBank) { $usedBank = $hermesBank } }
   if ($Skipped.Count) { Note "Not found, skipped: $($Skipped -join ' ')" }
   Test-Memory

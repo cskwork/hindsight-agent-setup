@@ -30,26 +30,23 @@ Requirements: [`uv`](https://docs.astral.sh/uv/), Node.js 18+, [Codex CLI](https
 **macOS / Linux**
 
 ```bash
-# 1. One time: a separate ChatGPT login for the memory server
-mkdir -p ~/.hindsight/codex-home && CODEX_HOME=~/.hindsight/codex-home codex login
-# 2. See what would change on this computer. Installs nothing
+# 1. See what would change on this computer. Installs nothing
 curl -fsSL https://raw.githubusercontent.com/cskwork/hindsight-agent-setup/main/bootstrap.sh | bash -s -- --dry-run
-# 3. Install
+# 2. Install. The first time, a browser opens for a ChatGPT login that only the memory server uses
 curl -fsSL https://raw.githubusercontent.com/cskwork/hindsight-agent-setup/main/bootstrap.sh | bash
 ```
 
 **Windows (PowerShell, x64, beta)**
 
 ```powershell
-# 1. One time: a separate ChatGPT login for the memory server
-mkdir -Force "$HOME\.hindsight\codex-home" | Out-Null; $env:CODEX_HOME="$HOME\.hindsight\codex-home"; codex login; Remove-Item Env:CODEX_HOME
-# 2. See what would change on this computer. Installs nothing
+# 1. See what would change on this computer. Installs nothing
 $env:HINDSIGHT_DRY_RUN='1'; irm https://raw.githubusercontent.com/cskwork/hindsight-agent-setup/main/bootstrap.ps1 | iex; Remove-Item Env:HINDSIGHT_DRY_RUN
-# 3. Install
+# 2. Install. The first time, a browser opens for a ChatGPT login that only the memory server uses
 irm https://raw.githubusercontent.com/cskwork/hindsight-agent-setup/main/bootstrap.ps1 | iex
 ```
 
-Then start new agent sessions. Open the memory web UI at http://127.0.0.1:9999.
+The install worked when it ends with `Done. Server: ...`. Then start new agent sessions. Open the memory web UI at
+http://127.0.0.1:9999.
 
 For first-prompt page search and opt-in Git project memory, use the [portable settings](settings/README.md).
 
@@ -75,8 +72,8 @@ Anthropic (through your Claude plan) while the fallback is in use:
 
 - your conversations with the agents, and the Git commit messages of the repositories you work in
 - the first line of every command, file path, search term and URL an agent uses, up to 100 characters each.
-  **A password or key inside a command is sent too.** `"retainActions": false` in `~/.hindsight/coding-agent.json`
-  leaves these lines out for Claude Code, Codex and Pi
+  **A password or key inside a command is sent too.** Install with `HINDSIGHT_RETAIN_ACTIONS=0`, or put
+  `"retainActions": false` in `~/.hindsight/coding-agent.json`, to leave these lines out for Claude Code, Codex and Pi
 - notes an agent writes to its own memory files, and its summary of a repository's structure
 - stored memories, when the server combines them or answers a question from them
 
@@ -97,6 +94,7 @@ Set as environment variables before running the installer (`HINDSIGHT_MODEL=gpt-
 | `HINDSIGHT_FALLBACK_MODEL` | `claude-haiku-4-5` | Claude model used while the Codex model is rate-limited. `none` = no fallback |
 | `HINDSIGHT_REASONING` | `low` | `low`, `medium`, `high`, `xhigh`. `low` is the lowest the Codex models accept. Higher = better memory consolidation, more plan usage |
 | `HINDSIGHT_BANK` | `agents` | Shared memory bank name. Unset, a re-install keeps the bank you already use |
+| `HINDSIGHT_RETAIN_ACTIONS` | `1` | `0` = keep commands, file paths, search terms and URLs out of what is sent, from the first conversation on. Unset, a re-install keeps your choice |
 | `HINDSIGHT_AGENTS` | `claude-code codex hermes pi` | Which agents to connect |
 | `HINDSIGHT_PI_PACKAGE` | `git:github.com/cskwork/pi-hindsight-memory` | Pi package source; `npm:pi-hindsight-memory` also works |
 | `HINDSIGHT_UI` | `1` | `0` = no web UI |
@@ -118,19 +116,27 @@ The installer is idempotent (safe to re-run) and ends with a real store + recall
 | Status | `curl http://127.0.0.1:8888/health` | `irm http://127.0.0.1:8888/health` |
 | Logs | `~/.hindsight/logs/server.log` | `~\.hindsight\logs\server.log` |
 | Restart | `launchctl kickstart -k gui/$(id -u)/io.vectorize.hindsight` | `Stop-ScheduledTask 'Hindsight Server'; Start-ScheduledTask 'Hindsight Server'` |
-| Memory stopped saving | Login expired: run login step 1 above again | same |
+| Memory stopped saving | Login expired: `CODEX_HOME=~/.hindsight/codex-home codex login` | `$env:CODEX_HOME="$HOME\.hindsight\codex-home"; codex login; Remove-Item Env:CODEX_HOME` |
 | Preview the uninstall | `~/.hindsight/setup/uninstall.sh --dry-run` | `uninstall.ps1 -DryRun` |
 | Uninstall (keeps data) | `~/.hindsight/setup/uninstall.sh` | `uninstall.ps1` |
+| Uninstall and delete every memory, the server login, settings and logs | `~/.hindsight/setup/uninstall.sh --delete-data` | `uninstall.ps1 -DeleteData` |
 | List settings backups | `~/.hindsight/setup/restore.sh` | `restore.ps1` |
 | Put one backup back | `~/.hindsight/setup/restore.sh <backup>` | `restore.ps1 <backup>` |
 
 On Windows the scripts are in `$HOME\.hindsight\setup`. Run them as
 `powershell -ExecutionPolicy Bypass -File "$HOME\.hindsight\setup\uninstall.ps1"`.
 
+`--delete-data` cannot be undone. It also works after a plain uninstall, and `--dry-run` shows first what would go. The
+settings backups next to each file stay, and text already sent to OpenAI or Anthropic is outside its reach. It also
+removes the shared hook programs in `~/.hindsight/coding-agents`, so disconnect any agent you connected by hand first.
+If an older copy of the script answers `Unknown option`, delete `~/.pg0/instances/hindsight` (memories) and
+`~/.hindsight/codex-home` (login) yourself after the uninstall.
+
 ## Safety
 
 - The install checks everything first: programs, options, ports and the settings files of the agents you chose. If something is wrong it
   stops before the first change and lists every problem.
+- The preview names every file and folder the install creates, changes or replaces, and what is sent to a model provider.
 - Existing settings files are copied to `<file>.bak-hindsight-<timestamp>` before each install, uninstall and restore.
 - A re-install merges into `~/.hindsight/coding-agent.json` and Hermes' `config.json`: your other settings stay.
 - Uninstall removes only Hindsight's entries. It names anything it could not remove and can be run again.

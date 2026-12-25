@@ -26,12 +26,12 @@ test("the page shows the default commands before any script runs", () => {
 });
 
 test("the shell command hands every choice to the installer", () => {
-  const { install, preview } = buildCommands("mac", { agents: ["codex", "pi"], webUi: false, claudeFallback: false, bank: "team" });
-  const print = 'echo "$HINDSIGHT_AGENTS|$HINDSIGHT_UI|$HINDSIGHT_FALLBACK_MODEL|$HINDSIGHT_BANK|$*"';
+  const { install, preview } = buildCommands("mac", { agents: ["codex", "pi"], webUi: false, claudeFallback: false, keepActionsOut: true, bank: "team" });
+  const print = 'echo "$HINDSIGHT_AGENTS|$HINDSIGHT_UI|$HINDSIGHT_FALLBACK_MODEL|$HINDSIGHT_RETAIN_ACTIONS|$HINDSIGHT_BANK|$*"';
   const run = (command) =>
     spawnSync("/bin/bash", ["-c", command.replace(/^curl \S+ \S+/, `printf '%s' '${print}'`)], { encoding: "utf8" }).stdout.trim();
-  assert.equal(run(install), "codex pi|0|none|team|");
-  assert.equal(run(preview), "codex pi|0|none|team|--dry-run");
+  assert.equal(run(install), "codex pi|0|none|0|team|");
+  assert.equal(run(preview), "codex pi|0|none|0|team|--dry-run");
 });
 
 test("the PowerShell command removes the variables it sets", () => {
@@ -87,13 +87,35 @@ sandboxTest("the preview shown on the page is what the installer prints", (box) 
     box.write(file, "{}");
   }
   box.installHermes("honcho");
-  assert.equal(codeBlock("previewSample").trim(), box.run("install.sh", ["--dry-run"]).out.trim());
+  assert.equal(codeBlock("previewSample").trim(), box.run("bootstrap.sh", ["--dry-run"]).out.trim());
+});
+
+sandboxTest("the table of changed files covers every path in the preview", (box) => {
+  box.installHermes("honcho");
+  const cells = [...page.matchAll(/<td class="paths"[^>]*>(.*?)<\/td>/g)].flatMap((cell) => [...cell[1].matchAll(/<code>(.*?)<\/code>/g)]);
+  const listed = cells.map(([, path]) => path.replace(/^\w+: /, ""));
+  const planned = [...box.run("bootstrap.sh", ["--dry-run"]).out.matchAll(/^ {3}(~\/\S+)$/gm)].map(([, path]) => path);
+  assert.ok(planned.length > 20);
+  for (const path of planned) assert.ok(listed.some((entry) => path === entry || (entry.endsWith("/") && path.startsWith(entry))), path);
+});
+
+sandboxTest("the success line shown on the page is what a finished install prints", (box) => {
+  assert.ok(box.run("bootstrap.sh").out.includes(`${codeBlock("doneSample")}\n`));
+});
+
+test("both systems look first, then install, then start again, and show how to delete everything", () => {
+  for (const system of ["mac", "win"]) {
+    const pane = page.match(new RegExp(`id="pane-${system}"[\\s\\S]*?</ol>`))[0];
+    assert.deepEqual([...pane.matchAll(/<code id="(\w+)"/g)].map(([, id]) => id).filter((id) => id.startsWith(system)), [`${system}Preview`, `${system}Install`]);
+  }
+  assert.equal(codeBlock("macDelete"), "~/.hindsight/setup/uninstall.sh --delete-data");
+  assert.match(codeBlock("winDelete"), /uninstall\.ps1" -DeleteData$/);
 });
 
 test("every text exists in Korean and in English", () => {
   for (const file of ["docs/index.html", "docs/404.html"]) {
     const body = readFileSync(join(REPO, file), "utf8").split("<body>")[1];
-    const languages = [...body.matchAll(/<(?!blockquote)\w+[^>]* lang="(ko|en)"/g)].map((match) => match[1]);
+    const languages = [...body.matchAll(/<\w+[^>]* lang="(ko|en)"/g)].map((match) => match[1]);
     assert.ok(languages.length > 0);
     languages.forEach((language, index) => assert.equal(language, index % 2 ? "en" : "ko", `${file}: text ${index}`));
   }
@@ -102,7 +124,7 @@ test("every text exists in Korean and in English", () => {
 test("every link, copy button and file on the page has a target", () => {
   const ids = [...page.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
   assert.equal(new Set(ids).size, ids.length, "ids are unique");
-  const references = [...page.matchAll(/(?:href="#|data-copy="|aria-controls="|data-open-tab="|aria-labelledby="|aria-describedby=")([^"]+)"/g)];
+  const references = [...page.matchAll(/(?:href="#|data-copy="|aria-controls="|aria-labelledby="|aria-describedby=")([^"]+)"/g)];
   for (const [, id] of references) assert.ok(ids.includes(id), id);
   for (const [, file] of page.matchAll(/(?:href|src)="(?!https?:|#|\.\/)([^"]+)"/g)) {
     assert.ok(existsSync(join(REPO, "docs", file)), file);

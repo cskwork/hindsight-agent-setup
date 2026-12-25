@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { describeBank, mergeCodingAgent, mergeHermes, modelSlugs, parseSettings, pickModel } from "../lib/settings.mjs";
+import { describeActions, describeBank, mergeCodingAgent, mergeHermes, modelSlugs, parseSettings, pickModel } from "../lib/settings.mjs";
 
 const server = { apiUrl: "http://127.0.0.1:8888" };
 
@@ -47,6 +47,15 @@ test("naming a bank replaces one bank per project", () => {
   const merged = mergeCodingAgent({ dynamicBankId: true }, { ...server, bank: "team" });
   assert.equal(describeBank(merged), "team");
   assert.equal("dynamicBankId" in merged, false);
+});
+
+test("commands and paths stay as the user chose until the installer is told otherwise", () => {
+  assert.equal("retainActions" in mergeCodingAgent({}, server), false);
+  assert.equal(mergeCodingAgent({ retainActions: false }, server).retainActions, false);
+  assert.equal(mergeCodingAgent({}, { ...server, retainActions: "0" }).retainActions, false);
+  assert.equal(mergeCodingAgent({ retainActions: false }, { ...server, retainActions: "1" }).retainActions, true);
+  assert.equal(describeActions({}), "sent");
+  assert.equal(describeActions({ retainActions: false }), "left out");
 });
 
 test("Hermes keeps its own settings", () => {

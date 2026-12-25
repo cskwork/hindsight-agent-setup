@@ -9,6 +9,8 @@ PREVIOUS_HERMES="$HOME_DIR/hermes-previous-provider"
 HERMES_CONFIG="$HOME/.hermes/config.yaml"
 CODING_CONFIG="$HOME_DIR/coding-agent.json"
 HERMES_HINDSIGHT="$HOME/.hermes/hindsight/config.json"
+POSTGRES_DIR="$HOME/.pg0"
+DATABASE="$POSTGRES_DIR/instances/hindsight"
 
 # Every settings file the installer, or a tool it calls, can change.
 AGENT_FILES=(
@@ -42,6 +44,13 @@ tilde() { case "$1" in "$HOME"/*) printf '~%s' "${1#"$HOME"}" ;; *) printf '%s' 
 
 # Local requests must not go through a proxy the user has set for the internet.
 http() { curl -s --noproxy '*' "$@"; }
+
+# is_agent_file <path>: whether it is one of the settings files that get a backup.
+is_agent_file() {
+  local file
+  for file in "${AGENT_FILES[@]}"; do [ "$file" != "$1" ] || return 0; done
+  return 1
+}
 
 # backups_of <stamp>: the original paths that have a copy with this stamp.
 backups_of() {

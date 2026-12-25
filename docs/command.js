@@ -3,7 +3,7 @@
 const RAW = "https://raw.githubusercontent.com/cskwork/hindsight-agent-setup/main";
 
 export const AGENTS = ["claude-code", "codex", "hermes", "pi"];
-export const DEFAULTS = { agents: AGENTS, webUi: true, claudeFallback: true, bank: "" };
+export const DEFAULTS = { agents: AGENTS, webUi: true, claudeFallback: true, keepActionsOut: false, bank: "" };
 
 const BANK_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
@@ -15,11 +15,12 @@ export function findProblem({ agents, bank }) {
 }
 
 /** Only options that differ from the installer's defaults, as environment variables. */
-function environment({ agents, webUi, claudeFallback, bank }) {
+function environment({ agents, webUi, claudeFallback, keepActionsOut, bank }) {
   const variables = [];
   if (agents.length < AGENTS.length) variables.push(["HINDSIGHT_AGENTS", agents.join(" ")]);
   if (!webUi) variables.push(["HINDSIGHT_UI", "0"]);
   if (!claudeFallback) variables.push(["HINDSIGHT_FALLBACK_MODEL", "none"]);
+  if (keepActionsOut) variables.push(["HINDSIGHT_RETAIN_ACTIONS", "0"]);
   if (bank) variables.push(["HINDSIGHT_BANK", bank]);
   return variables;
 }

@@ -27,6 +27,61 @@ sandboxTest("a dry run through the one-line command leaves no file behind", (box
   }
 });
 
+/** The paths under the headings of a dry run that match, without the trailing slash of a folder. */
+const plannedPaths = (out, heading) =>
+  out.split("\n==> ").filter((part) => heading.test(part.split("\n")[0]))
+    .flatMap((part) => part.split("\n").slice(1)).map((line) => line.trim()).filter((line) => line.startsWith("~/"));
+
+sandboxTest("the preview names every file that the install then writes", (box) => {
+  box.write(".codex/config.toml", "");
+  box.installHermes("honcho");
+  const plan = box.run("bootstrap.sh", ["--dry-run"]).out;
+  assert.deepEqual(plannedPaths(plan, /settings files that change/), ["~/.codex/config.toml", "~/.hermes/config.yaml"]);
+  const created = plannedPaths(plan, /^New files/);
+  for (const path of ["~/.claude/settings.json", "~/.claude.json", "~/.codex/hooks.json", "~/.hindsight/coding-agent.json", "~/.pg0/"]) {
+    assert.ok(created.includes(path), path);
+  }
+
+  const before = box.snapshot();
+  const result = box.run("bootstrap.sh");
+  assert.equal(result.code, 0, result.all);
+  const planned = [...created, ...plannedPaths(plan, /settings files that change/)];
+  const written = box.snapshot().filter((entry) => !before.includes(entry)).map((entry) => `~/${entry.split(" ")[0]}`);
+  assert.ok(written.length > 15);
+  for (const file of written.filter((name) => !name.includes(".bak-hindsight-"))) {
+    assert.ok(planned.some((path) => (path.endsWith("/") ? file.startsWith(path) : file === path)), `not in the preview: ${file}`);
+  }
+
+  const again = box.run("bootstrap.sh", ["--dry-run"]).out;
+  assert.ok(plannedPaths(again, /settings files that change/).includes("~/.claude/settings.json"));
+  assert.ok(plannedPaths(again, /earlier install that are replaced/).includes("~/.hindsight/run-server.sh"));
+  assert.doesNotMatch(again, /^ {3}~\/\.hindsight\/codex-home\/$/m, "the login is kept, so it is not listed as new or replaced");
+});
+
+sandboxTest("the preview follows the choices", (box) => {
+  const { out } = box.run("install.sh", ["--dry-run"], { HINDSIGHT_AGENTS: "codex", HINDSIGHT_UI: "0", HINDSIGHT_FALLBACK_MODEL: "none" });
+  assert.match(out, /~\/\.codex\/hooks\.json/);
+  assert.doesNotMatch(out, /\.claude|\.pi\/|\.hermes|run-ui|hindsight-ui|control-plane|Anthropic/);
+});
+
+sandboxTest("commands and paths can be left out from the first conversation on", (box) => {
+  const off = { HINDSIGHT_RETAIN_ACTIONS: "0" };
+  assert.match(box.run("install.sh", ["--dry-run"]).out, /Commands, paths sent too, with any password/);
+  assert.match(box.run("install.sh", ["--dry-run"], off).out, /Commands, paths left out for Claude Code, Codex and Pi/);
+  assert.equal(box.run("install.sh", [], off).code, 0);
+  assert.match(box.calls(), /settings before hooks: .*"retainActions":false/);
+  assert.equal(box.json(".hindsight/coding-agent.json").retainActions, false);
+
+  assert.equal(box.run("install.sh").code, 0);
+  assert.equal(box.json(".hindsight/coding-agent.json").retainActions, false, "a re-install keeps the choice");
+  assert.match(box.run("install.sh", ["--dry-run"]).out, /Commands, paths left out/);
+});
+
+sandboxTest("the login comes before the programs are installed", (box) => {
+  assert.equal(box.run("install.sh").code, 0);
+  assert.ok(box.calls().indexOf("codex login status") < box.calls().indexOf("uv tool install"));
+});
+
 sandboxTest("a first install works in a home without LaunchAgents", (box) => {
   const result = box.run("install.sh");
   assert.equal(result.code, 0, result.all);
@@ -86,6 +141,7 @@ for (const [name, setup, env, message] of [
   ["a bad port", () => {}, { HINDSIGHT_PORT: "80a" }, /HINDSIGHT_PORT must be a port number/],
   ["the same port twice", () => {}, { HINDSIGHT_PORT: "9999" }, /must differ/],
   ["an unknown agent", () => {}, { HINDSIGHT_AGENTS: "codex cursor" }, /does not know 'cursor'/],
+  ["a bad choice about commands", () => {}, { HINDSIGHT_RETAIN_ACTIONS: "no" }, /HINDSIGHT_RETAIN_ACTIONS must be 0 or 1/],
   ["a bad reasoning level", () => {}, { HINDSIGHT_REASONING: "max" }, /HINDSIGHT_REASONING must be/],
 ]) {
   sandboxTest(`the install stops before any change on ${name}`, (box) => {

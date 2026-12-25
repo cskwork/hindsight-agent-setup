@@ -14,6 +14,8 @@ $PreviousHermes  = Join-Path $HomeDir 'hermes-previous-provider'
 $HermesConfig    = Join-Path $HOME '.hermes\config.yaml'
 $HermesHindsight = Join-Path $HOME '.hermes\hindsight\config.json'
 $CodingConfig    = Join-Path $HomeDir 'coding-agent.json'
+$PostgresDir     = Join-Path $HOME '.pg0'
+$Database        = Join-Path $PostgresDir 'instances\hindsight'
 
 # Every settings file the installer, or a tool it calls, can change.
 $AgentFiles = @(

@@ -22,7 +22,9 @@ try {
     Copy-Item (Join-Path $setup '*') $dest -Recurse -Force
     $setup = $dest
   }
+  $env:HINDSIGHT_BOOTSTRAP = '1'
   & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $setup 'install.ps1')
 } finally {
+  Remove-Item Env:HINDSIGHT_BOOTSTRAP -ErrorAction SilentlyContinue
   Remove-Item $zip, $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
