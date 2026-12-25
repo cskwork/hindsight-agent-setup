@@ -129,8 +129,10 @@ On Windows the scripts are in `$HOME\.hindsight\setup`. Run them as
 `--delete-data` cannot be undone. It also works after a plain uninstall, and `--dry-run` shows first what would go. The
 settings backups next to each file stay, and text already sent to OpenAI or Anthropic is outside its reach. It also
 removes the shared hook programs in `~/.hindsight/coding-agents`, so disconnect any agent you connected by hand first.
-If an older copy of the script answers `Unknown option`, delete `~/.pg0/instances/hindsight` (memories) and
-`~/.hindsight/codex-home` (login) yourself after the uninstall.
+Installs from 2026-12-25 or earlier may not know these options. Older copies ignore both, so even `--dry-run` may
+uninstall right away; the data stays. If yours lacks `--delete-data`, run the plain uninstall, then delete
+`~/.pg0/instances/hindsight` (memories) and `~/.hindsight/codex-home` (login) yourself. If Windows says a file is in
+use, restart the computer first.
 
 ## Safety
 
